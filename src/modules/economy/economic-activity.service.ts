@@ -1,14 +1,18 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryDeepPartialEntity, Repository } from 'typeorm';
 import { escapeLike } from '../../common/database/escape-like';
 import { isUniqueViolation } from '../../common/database/pg-errors';
 import { paginate, Paginated } from '../../common/pagination/paginated';
-import { SourceService, VerificationStatus } from '../source';
+import type { AuthenticatedUser } from '../auth';
+import { Role } from '../auth';
+import { assertTransition, SourceService, VerificationStatus } from '../source';
 import { VillageService } from '../village/village.service';
 import { CreateEconomicActivityDto } from './dto/create-economic-activity.dto';
 import {
@@ -18,6 +22,12 @@ import {
 import { EconomicActivityResponseDto } from './dto/economic-activity-response.dto';
 import { UpdateEconomicActivityDto } from './dto/update-economic-activity.dto';
 import { EconomicActivity } from './entities/economic-activity.entity';
+import { VerifyEconomicActivityDto } from './dto/verify-economic-activity.dto';
+import { RejectEconomicActivityDto } from './dto/reject-economic-activity.dto';
+
+export interface EconomicActivityReviewContext {
+  reviewerId: string;
+}
 
 const VERIFIED_ACTIVITY_IDENTITY_CONSTRAINT =
   'uq_economic_activities_verified_village_category_normalized_name';
@@ -69,8 +79,12 @@ export class EconomicActivityService {
 
   async list(
     query: EconomicActivityQueryDto,
+    user?: AuthenticatedUser,
   ): Promise<Paginated<EconomicActivityResponseDto>> {
     const status = query.status ?? VerificationStatus.VERIFIED;
+    if (status !== VerificationStatus.VERIFIED) {
+      this.assertCanViewUnverified(user);
+    }
     const queryBuilder = this.activities
       .createQueryBuilder('activity')
       .where('activity.status = :status', { status });
@@ -113,8 +127,14 @@ export class EconomicActivityService {
     );
   }
 
-  async findOne(id: string): Promise<EconomicActivityResponseDto> {
+  async findOne(
+    id: string,
+    user?: AuthenticatedUser,
+  ): Promise<EconomicActivityResponseDto> {
     const activity = await this.getOrFail(id);
+    if (activity.status !== VerificationStatus.VERIFIED) {
+      this.assertCanViewUnverified(user);
+    }
     return EconomicActivityResponseDto.from(activity);
   }
 
@@ -183,6 +203,74 @@ export class EconomicActivityService {
         'Economic activity status changed before deletion',
       );
     }
+  }
+
+  verify(
+    id: string,
+    dto: VerifyEconomicActivityDto,
+    context: EconomicActivityReviewContext,
+  ): Promise<EconomicActivityResponseDto> {
+    return this.review(
+      id,
+      dto.reviewNote ?? null,
+      context,
+      VerificationStatus.VERIFIED,
+    );
+  }
+
+  reject(
+    id: string,
+    dto: RejectEconomicActivityDto,
+    context: EconomicActivityReviewContext,
+  ): Promise<EconomicActivityResponseDto> {
+    return this.review(
+      id,
+      dto.reviewNote,
+      context,
+      VerificationStatus.REJECTED,
+    );
+  }
+
+  private assertCanViewUnverified(user?: AuthenticatedUser): void {
+    if (!user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    if (![Role.EDITOR, Role.VERIFIER, Role.ADMIN].includes(user.role)) {
+      throw new ForbiddenException(
+        'Your role is not allowed to view unverified economic activities',
+      );
+    }
+  }
+
+  private async review(
+    id: string,
+    reviewNote: string | null,
+    context: EconomicActivityReviewContext,
+    targetStatus: VerificationStatus,
+  ): Promise<EconomicActivityResponseDto> {
+    const activity = await this.getOrFail(id);
+    assertTransition(activity.status, targetStatus);
+
+    try {
+      const result = await this.activities.update(
+        { id, status: activity.status },
+        {
+          status: targetStatus,
+          reviewedAt: new Date(),
+          reviewedById: context.reviewerId,
+          reviewNote,
+        },
+      );
+      if (result.affected !== 1) {
+        throw new ConflictException(
+          'Economic activity status changed during review',
+        );
+      }
+    } catch (error) {
+      this.handleWriteError(error);
+    }
+
+    return EconomicActivityResponseDto.from(await this.getOrFail(id));
   }
 
   private async getOrFail(id: string): Promise<EconomicActivity> {

@@ -1,6 +1,8 @@
 import {
   ConflictException,
+  ForbiddenException,
   NotFoundException,
+  UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { QueryFailedError, Repository } from 'typeorm';
@@ -11,6 +13,9 @@ import { EconomicActivity } from './entities/economic-activity.entity';
 import { EconomicActivityCategory } from './enums/economic-activity-category.enum';
 import { EconomicActivityService } from './economic-activity.service';
 import { SourceService, VerificationStatus } from '../source';
+import { Role } from '../auth';
+import { VerifyEconomicActivityDto } from './dto/verify-economic-activity.dto';
+import { RejectEconomicActivityDto } from './dto/reject-economic-activity.dto';
 import { VillageService } from '../village/village.service';
 
 const VILLAGE_ID = '00000000-0000-4000-8000-000000000001';
@@ -189,6 +194,36 @@ describe('EconomicActivityService', () => {
   });
 
   describe('list', () => {
+    it.each([VerificationStatus.PENDING, VerificationStatus.REJECTED])(
+      'requires authorization to list %s activities',
+      async (status) => {
+        await expect(service.list(queryDto({ status }))).rejects.toBeInstanceOf(
+          UnauthorizedException,
+        );
+
+        await expect(
+          service.list(queryDto({ status }), {
+            id: 'viewer-id',
+            email: 'viewer@example.com',
+            role: Role.VIEWER,
+          }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      },
+    );
+
+    it.each([Role.EDITOR, Role.VERIFIER, Role.ADMIN])(
+      'allows %s to list unverified activities',
+      async (role) => {
+        await expect(
+          service.list(queryDto({ status: VerificationStatus.PENDING }), {
+            id: 'reviewer-id',
+            email: 'reviewer@example.com',
+            role,
+          }),
+        ).resolves.toBeDefined();
+      },
+    );
+
     it('applies filters, escaped name search, allowlisted sort, and pagination', async () => {
       queryBuilder.getManyAndCount.mockResolvedValueOnce([[activity()], 1]);
 
@@ -204,6 +239,7 @@ describe('EconomicActivityService', () => {
           page: 2,
           limit: 5,
         }),
+        { id: 'reviewer-id', email: 'editor@example.com', role: Role.EDITOR },
       );
 
       expect(queryBuilder.where).toHaveBeenCalledWith(
@@ -249,15 +285,153 @@ describe('EconomicActivityService', () => {
   });
 
   describe('findOne', () => {
+    it('allows public access to VERIFIED activities', async () => {
+      repository.findOneBy.mockResolvedValueOnce(
+        activity({ status: VerificationStatus.VERIFIED }),
+      );
+      await expect(service.findOne(ACTIVITY_ID)).resolves.toBeDefined();
+    });
+
+    it.each([VerificationStatus.PENDING, VerificationStatus.REJECTED])(
+      'restricts %s activities by ID',
+      async (status) => {
+        repository.findOneBy.mockResolvedValue(activity({ status }));
+        await expect(service.findOne(ACTIVITY_ID)).rejects.toBeInstanceOf(
+          UnauthorizedException,
+        );
+        await expect(
+          service.findOne(ACTIVITY_ID, {
+            id: 'viewer-id',
+            email: 'viewer@example.com',
+            role: Role.VIEWER,
+          }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      },
+    );
+
     it('returns a response DTO and reports missing records', async () => {
       repository.findOneBy.mockResolvedValueOnce(activity());
-      await expect(service.findOne(ACTIVITY_ID)).resolves.toMatchObject({
+      await expect(
+        service.findOne(ACTIVITY_ID, {
+          id: 'reviewer-id',
+          email: 'editor@example.com',
+          role: Role.EDITOR,
+        }),
+      ).resolves.toMatchObject({
         id: ACTIVITY_ID,
       });
 
       await expect(service.findOne(ACTIVITY_ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('review', () => {
+    it('verifies a PENDING activity with the trusted reviewer context', async () => {
+      repository.findOneBy
+        .mockResolvedValueOnce(activity())
+        .mockResolvedValueOnce(
+          activity({
+            status: VerificationStatus.VERIFIED,
+            reviewedById: 'reviewer-id',
+            reviewNote: 'Approved',
+            reviewedAt: new Date('2026-03-01T00:00:00.000Z'),
+          }),
+        );
+
+      const result = await service.verify(
+        ACTIVITY_ID,
+        Object.assign(new VerifyEconomicActivityDto(), {
+          reviewNote: 'Approved',
+        }),
+        { reviewerId: 'reviewer-id' },
+      );
+
+      expect(repository.update).toHaveBeenCalledWith(
+        { id: ACTIVITY_ID, status: VerificationStatus.PENDING },
+        expect.objectContaining({
+          status: VerificationStatus.VERIFIED,
+          reviewedById: 'reviewer-id',
+          reviewNote: 'Approved',
+          reviewedAt: expect.any(Date),
+        }),
+      );
+      expect(result).toMatchObject({
+        status: VerificationStatus.VERIFIED,
+        reviewedById: 'reviewer-id',
+        reviewNote: 'Approved',
+      });
+    });
+
+    it('rejects a PENDING activity and stores the required note', async () => {
+      repository.findOneBy
+        .mockResolvedValueOnce(activity())
+        .mockResolvedValueOnce(
+          activity({
+            status: VerificationStatus.REJECTED,
+            reviewedById: 'reviewer-id',
+            reviewNote: 'Incorrect category',
+          }),
+        );
+
+      const result = await service.reject(
+        ACTIVITY_ID,
+        Object.assign(new RejectEconomicActivityDto(), {
+          reviewNote: 'Incorrect category',
+        }),
+        { reviewerId: 'reviewer-id' },
+      );
+
+      expect(repository.update).toHaveBeenCalledWith(
+        { id: ACTIVITY_ID, status: VerificationStatus.PENDING },
+        expect.objectContaining({
+          status: VerificationStatus.REJECTED,
+          reviewedById: 'reviewer-id',
+          reviewNote: 'Incorrect category',
+        }),
+      );
+      expect(result.reviewNote).toBe('Incorrect category');
+    });
+
+    it('rejects invalid transitions and zero-row conditional updates', async () => {
+      repository.findOneBy.mockResolvedValueOnce(
+        activity({ status: VerificationStatus.REJECTED }),
+      );
+      await expect(
+        service.verify(ACTIVITY_ID, new VerifyEconomicActivityDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      repository.findOneBy.mockResolvedValueOnce(activity());
+      repository.update.mockResolvedValueOnce({ affected: 0 });
+      await expect(
+        service.verify(ACTIVITY_ID, new VerifyEconomicActivityDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('translates only the verified identity constraint and rethrows other errors', async () => {
+      repository.findOneBy.mockResolvedValueOnce(activity());
+      repository.update.mockRejectedValueOnce(
+        pgError('23505', VERIFIED_ACTIVITY_IDENTITY_CONSTRAINT),
+      );
+      await expect(
+        service.verify(ACTIVITY_ID, new VerifyEconomicActivityDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      const unrelatedError = pgError('23505', 'other_unique_constraint');
+      repository.findOneBy.mockResolvedValueOnce(activity());
+      repository.update.mockRejectedValueOnce(unrelatedError);
+      await expect(
+        service.verify(ACTIVITY_ID, new VerifyEconomicActivityDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBe(unrelatedError);
     });
   });
 

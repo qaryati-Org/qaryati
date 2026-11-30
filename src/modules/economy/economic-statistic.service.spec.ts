@@ -1,6 +1,8 @@
 import {
   ConflictException,
+  ForbiddenException,
   NotFoundException,
+  UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { QueryFailedError, Repository } from 'typeorm';
@@ -13,6 +15,9 @@ import { UpdateEconomicStatisticDto } from './dto/update-economic-statistic.dto'
 import { EconomicStatistic } from './entities/economic-statistic.entity';
 import { EconomicStatisticPeriodType } from './enums/economic-statistic-period-type.enum';
 import { EconomicStatisticService } from './economic-statistic.service';
+import { VerifyEconomicStatisticDto } from './dto/verify-economic-statistic.dto';
+import { RejectEconomicStatisticDto } from './dto/reject-economic-statistic.dto';
+import { Role } from '../auth';
 
 const VILLAGE_ID = '00000000-0000-4000-8000-000000000001';
 const OTHER_VILLAGE_ID = '00000000-0000-4000-8000-000000000002';
@@ -219,6 +224,35 @@ describe('EconomicStatisticService', () => {
   });
 
   describe('list', () => {
+    it.each([VerificationStatus.PENDING, VerificationStatus.REJECTED])(
+      'requires authorization to list %s statistics',
+      async (status) => {
+        await expect(service.list(queryDto({ status }))).rejects.toBeInstanceOf(
+          UnauthorizedException,
+        );
+        await expect(
+          service.list(queryDto({ status }), {
+            id: 'viewer-id',
+            email: 'viewer@example.com',
+            role: Role.VIEWER,
+          }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      },
+    );
+
+    it.each([Role.EDITOR, Role.VERIFIER, Role.ADMIN])(
+      'allows %s to list unverified statistics',
+      async (role) => {
+        await expect(
+          service.list(queryDto({ status: VerificationStatus.PENDING }), {
+            id: 'reviewer-id',
+            email: 'reviewer@example.com',
+            role,
+          }),
+        ).resolves.toBeDefined();
+      },
+    );
+
     it('filters, escapes indicator search, sorts, paginates, and preserves decimal strings', async () => {
       const row = statistic({ value: '90071992547409.1234' });
       queryBuilder.getManyAndCount.mockResolvedValueOnce([[row], 1]);
@@ -238,6 +272,7 @@ describe('EconomicStatisticService', () => {
           page: 2,
           limit: 5,
         }),
+        { id: 'reviewer-id', email: 'editor@example.com', role: Role.EDITOR },
       );
 
       expect(queryBuilder.where).toHaveBeenCalledWith(
@@ -295,9 +330,39 @@ describe('EconomicStatisticService', () => {
   });
 
   describe('findOne', () => {
+    it('allows public access to VERIFIED statistics', async () => {
+      repository.findOneBy.mockResolvedValueOnce(
+        statistic({ status: VerificationStatus.VERIFIED }),
+      );
+      await expect(service.findOne(STATISTIC_ID)).resolves.toBeDefined();
+    });
+
+    it.each([VerificationStatus.PENDING, VerificationStatus.REJECTED])(
+      'restricts %s statistics by ID',
+      async (status) => {
+        repository.findOneBy.mockResolvedValue(statistic({ status }));
+        await expect(service.findOne(STATISTIC_ID)).rejects.toBeInstanceOf(
+          UnauthorizedException,
+        );
+        await expect(
+          service.findOne(STATISTIC_ID, {
+            id: 'viewer-id',
+            email: 'viewer@example.com',
+            role: Role.VIEWER,
+          }),
+        ).rejects.toBeInstanceOf(ForbiddenException);
+      },
+    );
+
     it('returns the response DTO and reports a missing statistic', async () => {
       repository.findOneBy.mockResolvedValueOnce(statistic());
-      await expect(service.findOne(STATISTIC_ID)).resolves.toMatchObject({
+      await expect(
+        service.findOne(STATISTIC_ID, {
+          id: 'reviewer-id',
+          email: 'editor@example.com',
+          role: Role.EDITOR,
+        }),
+      ).resolves.toMatchObject({
         id: STATISTIC_ID,
         value: '12345678901234.1200',
       });
@@ -305,6 +370,114 @@ describe('EconomicStatisticService', () => {
       await expect(service.findOne(STATISTIC_ID)).rejects.toBeInstanceOf(
         NotFoundException,
       );
+    });
+  });
+
+  describe('review', () => {
+    it('verifies a PENDING statistic with the trusted reviewer context', async () => {
+      repository.findOneBy
+        .mockResolvedValueOnce(statistic())
+        .mockResolvedValueOnce(
+          statistic({
+            status: VerificationStatus.VERIFIED,
+            reviewedById: 'reviewer-id',
+            reviewNote: 'Approved',
+            reviewedAt: new Date('2026-03-01T00:00:00.000Z'),
+          }),
+        );
+
+      const result = await service.verify(
+        STATISTIC_ID,
+        Object.assign(new VerifyEconomicStatisticDto(), {
+          reviewNote: 'Approved',
+        }),
+        { reviewerId: 'reviewer-id' },
+      );
+
+      expect(repository.update).toHaveBeenCalledWith(
+        { id: STATISTIC_ID, status: VerificationStatus.PENDING },
+        expect.objectContaining({
+          status: VerificationStatus.VERIFIED,
+          reviewedById: 'reviewer-id',
+          reviewNote: 'Approved',
+          reviewedAt: expect.any(Date),
+        }),
+      );
+      expect(result).toMatchObject({
+        status: VerificationStatus.VERIFIED,
+        reviewedById: 'reviewer-id',
+        reviewNote: 'Approved',
+      });
+    });
+
+    it('rejects a PENDING statistic and stores the required note', async () => {
+      repository.findOneBy
+        .mockResolvedValueOnce(statistic())
+        .mockResolvedValueOnce(
+          statistic({
+            status: VerificationStatus.REJECTED,
+            reviewedById: 'reviewer-id',
+            reviewNote: 'Data is incomplete',
+          }),
+        );
+
+      const result = await service.reject(
+        STATISTIC_ID,
+        Object.assign(new RejectEconomicStatisticDto(), {
+          reviewNote: 'Data is incomplete',
+        }),
+        { reviewerId: 'reviewer-id' },
+      );
+
+      expect(repository.update).toHaveBeenCalledWith(
+        { id: STATISTIC_ID, status: VerificationStatus.PENDING },
+        expect.objectContaining({
+          status: VerificationStatus.REJECTED,
+          reviewedById: 'reviewer-id',
+          reviewNote: 'Data is incomplete',
+        }),
+      );
+      expect(result.reviewNote).toBe('Data is incomplete');
+    });
+
+    it('rejects invalid transitions and zero-row conditional updates', async () => {
+      repository.findOneBy.mockResolvedValueOnce(
+        statistic({ status: VerificationStatus.REJECTED }),
+      );
+      await expect(
+        service.verify(STATISTIC_ID, new VerifyEconomicStatisticDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      repository.findOneBy.mockResolvedValueOnce(statistic());
+      repository.update.mockResolvedValueOnce({ affected: 0 });
+      await expect(
+        service.verify(STATISTIC_ID, new VerifyEconomicStatisticDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+    });
+
+    it('translates only the verified identity constraint and rethrows other errors', async () => {
+      repository.findOneBy.mockResolvedValueOnce(statistic());
+      repository.update.mockRejectedValueOnce(
+        pgError('23505', VERIFIED_STATISTIC_IDENTITY_CONSTRAINT),
+      );
+      await expect(
+        service.verify(STATISTIC_ID, new VerifyEconomicStatisticDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBeInstanceOf(ConflictException);
+
+      const unrelatedError = pgError('23505', 'other_unique_constraint');
+      repository.findOneBy.mockResolvedValueOnce(statistic());
+      repository.update.mockRejectedValueOnce(unrelatedError);
+      await expect(
+        service.verify(STATISTIC_ID, new VerifyEconomicStatisticDto(), {
+          reviewerId: 'reviewer-id',
+        }),
+      ).rejects.toBe(unrelatedError);
     });
   });
 

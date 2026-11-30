@@ -1,7 +1,9 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryDeepPartialEntity, Repository } from 'typeorm';
@@ -9,7 +11,9 @@ import { escapeLike } from '../../common/database/escape-like';
 import { isUniqueViolation } from '../../common/database/pg-errors';
 import { ValidationException } from '../../common/errors/validation.exception';
 import { paginate, Paginated } from '../../common/pagination/paginated';
-import { SourceService, VerificationStatus } from '../source';
+import type { AuthenticatedUser } from '../auth';
+import { Role } from '../auth';
+import { assertTransition, SourceService, VerificationStatus } from '../source';
 import { VillageService } from '../village/village.service';
 import { CreateEconomicStatisticDto } from './dto/create-economic-statistic.dto';
 import {
@@ -20,6 +24,12 @@ import { EconomicStatisticResponseDto } from './dto/economic-statistic-response.
 import { UpdateEconomicStatisticDto } from './dto/update-economic-statistic.dto';
 import { EconomicStatistic } from './entities/economic-statistic.entity';
 import { EconomicStatisticPeriodType } from './enums/economic-statistic-period-type.enum';
+import { VerifyEconomicStatisticDto } from './dto/verify-economic-statistic.dto';
+import { RejectEconomicStatisticDto } from './dto/reject-economic-statistic.dto';
+
+export interface EconomicStatisticReviewContext {
+  reviewerId: string;
+}
 
 const VERIFIED_STATISTIC_IDENTITY_CONSTRAINT =
   'uq_economic_statistics_verified_village_indicator_period';
@@ -76,8 +86,12 @@ export class EconomicStatisticService {
 
   async list(
     query: EconomicStatisticQueryDto,
+    user?: AuthenticatedUser,
   ): Promise<Paginated<EconomicStatisticResponseDto>> {
     const status = query.status ?? VerificationStatus.VERIFIED;
+    if (status !== VerificationStatus.VERIFIED) {
+      this.assertCanViewUnverified(user);
+    }
     const queryBuilder = this.statistics
       .createQueryBuilder('statistic')
       .where('statistic.status = :status', { status });
@@ -135,8 +149,14 @@ export class EconomicStatisticService {
     );
   }
 
-  async findOne(id: string): Promise<EconomicStatisticResponseDto> {
+  async findOne(
+    id: string,
+    user?: AuthenticatedUser,
+  ): Promise<EconomicStatisticResponseDto> {
     const statistic = await this.getOrFail(id);
+    if (statistic.status !== VerificationStatus.VERIFIED) {
+      this.assertCanViewUnverified(user);
+    }
     return EconomicStatisticResponseDto.from(statistic);
   }
 
@@ -219,6 +239,74 @@ export class EconomicStatisticService {
         'Economic statistic status changed before deletion',
       );
     }
+  }
+
+  verify(
+    id: string,
+    dto: VerifyEconomicStatisticDto,
+    context: EconomicStatisticReviewContext,
+  ): Promise<EconomicStatisticResponseDto> {
+    return this.review(
+      id,
+      dto.reviewNote ?? null,
+      context,
+      VerificationStatus.VERIFIED,
+    );
+  }
+
+  reject(
+    id: string,
+    dto: RejectEconomicStatisticDto,
+    context: EconomicStatisticReviewContext,
+  ): Promise<EconomicStatisticResponseDto> {
+    return this.review(
+      id,
+      dto.reviewNote,
+      context,
+      VerificationStatus.REJECTED,
+    );
+  }
+
+  private assertCanViewUnverified(user?: AuthenticatedUser): void {
+    if (!user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    if (![Role.EDITOR, Role.VERIFIER, Role.ADMIN].includes(user.role)) {
+      throw new ForbiddenException(
+        'Your role is not allowed to view unverified economic statistics',
+      );
+    }
+  }
+
+  private async review(
+    id: string,
+    reviewNote: string | null,
+    context: EconomicStatisticReviewContext,
+    targetStatus: VerificationStatus,
+  ): Promise<EconomicStatisticResponseDto> {
+    const statistic = await this.getOrFail(id);
+    assertTransition(statistic.status, targetStatus);
+
+    try {
+      const result = await this.statistics.update(
+        { id, status: statistic.status },
+        {
+          status: targetStatus,
+          reviewedAt: new Date(),
+          reviewedById: context.reviewerId,
+          reviewNote,
+        },
+      );
+      if (result.affected !== 1) {
+        throw new ConflictException(
+          'Economic statistic status changed during review',
+        );
+      }
+    } catch (error) {
+      this.handleWriteError(error);
+    }
+
+    return EconomicStatisticResponseDto.from(await this.getOrFail(id));
   }
 
   private async getOrFail(id: string): Promise<EconomicStatistic> {

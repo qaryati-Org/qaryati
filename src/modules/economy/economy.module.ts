@@ -5,6 +5,7 @@ import { VillageModule } from '../village/village.module';
 import { EconomicActivity } from './entities/economic-activity.entity';
 import { EconomicStatistic } from './entities/economic-statistic.entity';
 import { EconomicActivityService } from './economic-activity.service';
+import { EconomicStatisticService } from './economic-statistic.service';
 
 @Module({
   imports: [
@@ -12,7 +13,7 @@ import { EconomicActivityService } from './economic-activity.service';
     VillageModule,
     SourceModule,
   ],
-  providers: [EconomicActivityService],
-  exports: [EconomicActivityService],
+  providers: [EconomicActivityService, EconomicStatisticService],
+  exports: [EconomicActivityService, EconomicStatisticService],
 })
 export class EconomyModule {}

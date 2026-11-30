@@ -1,10 +1,25 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { VerifiableEntity } from '../../source';
 import { EconomicStatisticPeriodType } from '../enums/economic-statistic-period-type.enum';
 
 @Entity('economic_statistics')
+@Check(
+  'chk_economic_statistics_reference_year_range',
+  '"reference_year" BETWEEN 1 AND 2100',
+)
+@Check(
+  'chk_economic_statistics_period_number',
+  `(
+    ("period_type" = 'ANNUAL' AND "period_number" IS NULL) OR
+    ("period_type" = 'QUARTERLY' AND "period_number" IS NOT NULL AND "period_number" BETWEEN 1 AND 4) OR
+    ("period_type" = 'MONTHLY' AND "period_number" IS NOT NULL AND "period_number" BETWEEN 1 AND 12)
+  )`,
+)
 @Index('idx_economic_statistics_village_id', ['villageId'])
 @Index('idx_economic_statistics_source_id', ['sourceId'])
+@Index('uq_economic_statistics_verified_village_indicator_period', {
+  synchronize: false,
+})
 export class EconomicStatistic extends VerifiableEntity {
   @ManyToOne('Village', { nullable: false, onDelete: 'RESTRICT' })
   @JoinColumn({

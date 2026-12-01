@@ -30,7 +30,7 @@ export interface EconomicActivityReviewContext {
 }
 
 const VERIFIED_ACTIVITY_IDENTITY_CONSTRAINT =
-  'uq_economic_activities_verified_village_category_normalized_name';
+  'uq_economic_activities_verified_village_category_norm_name';
 
 const ECONOMIC_ACTIVITY_SORT_COLUMNS: Record<
   EconomicActivitySortField,

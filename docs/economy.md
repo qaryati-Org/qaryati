@@ -104,7 +104,7 @@ Indexes and constraints:
 
 - `idx_economic_activities_village_id` indexes `village_id`.
 - `idx_economic_activities_source_id` indexes `source_id`.
-- `uq_economic_activities_verified_village_category_normalized_name` is a
+- `uq_economic_activities_verified_village_category_norm_name` is a
   **partial unique index**, active only where `status = 'VERIFIED'`. Its key is
   `(village_id, category, economy_normalize_activity_name(name))`.
 - Foreign keys to villages, sources, and the optional reviewer user restrict

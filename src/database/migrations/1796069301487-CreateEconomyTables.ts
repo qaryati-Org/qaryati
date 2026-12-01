@@ -139,7 +139,7 @@ export class CreateEconomyTables1796069301487 implements MigrationInterface {
     `);
 
     await queryRunner.query(`
-      CREATE UNIQUE INDEX "uq_economic_activities_verified_village_category_normalized_name"
+      CREATE UNIQUE INDEX "uq_economic_activities_verified_village_category_norm_name"
         ON "economic_activities" (
           "village_id",
           "category",

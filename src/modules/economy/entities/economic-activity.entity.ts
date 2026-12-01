@@ -5,7 +5,7 @@ import { EconomicActivityCategory } from '../enums/economic-activity-category.en
 @Entity('economic_activities')
 @Index('idx_economic_activities_village_id', ['villageId'])
 @Index('idx_economic_activities_source_id', ['sourceId'])
-@Index('uq_economic_activities_verified_village_category_normalized_name', {
+@Index('uq_economic_activities_verified_village_category_norm_name', {
   synchronize: false,
 })
 export class EconomicActivity extends VerifiableEntity {

@@ -24,7 +24,7 @@ const SOURCE_ID = '00000000-0000-4000-8000-000000000003';
 const OTHER_SOURCE_ID = '00000000-0000-4000-8000-000000000004';
 const ACTIVITY_ID = '00000000-0000-4000-8000-000000000005';
 const VERIFIED_ACTIVITY_IDENTITY_CONSTRAINT =
-  'uq_economic_activities_verified_village_category_normalized_name';
+  'uq_economic_activities_verified_village_category_norm_name';
 const createdAt = new Date('2026-01-01T00:00:00.000Z');
 const updatedAt = new Date('2026-01-02T00:00:00.000Z');
 

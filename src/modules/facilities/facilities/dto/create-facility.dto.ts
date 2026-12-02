@@ -24,9 +24,7 @@ export const trimFacilityName = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
 
 @ValidatorConstraint({ name: 'facilityCoordinatesPair', async: false })
-export class FacilityCoordinatesPairConstraint
-  implements ValidatorConstraintInterface
-{
+export class FacilityCoordinatesPairConstraint implements ValidatorConstraintInterface {
   validate(_value: unknown, args: ValidationArguments): boolean {
     const object = args.object as {
       latitude?: number | null;

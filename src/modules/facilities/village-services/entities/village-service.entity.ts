@@ -6,6 +6,10 @@ import { VillageServiceType } from '../enums/village-service-type.enum';
 @Entity('village_services')
 @Index('idx_village_services_village_id', ['villageId'])
 @Index('idx_village_services_source_id', ['sourceId'])
+@Index('uq_village_services_verified_identity', ['villageId', 'serviceType'], {
+  unique: true,
+  where: `"status" = 'VERIFIED'`,
+})
 export class VillageService extends VerifiableEntity {
   @ManyToOne('Village', { nullable: false, onDelete: 'RESTRICT' })
   @JoinColumn({

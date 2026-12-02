@@ -1,10 +1,26 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import { Check, Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { VerifiableEntity } from '../../../source';
 import { FacilityType } from '../enums/facility-type.enum';
 
 @Entity('facilities')
 @Index('idx_facilities_village_id', ['villageId'])
 @Index('idx_facilities_source_id', ['sourceId'])
+@Index('uq_facilities_verified_identity', {
+  synchronize: false,
+})
+@Check(
+  'chk_facilities_coordinates',
+  `(
+    ("latitude" IS NULL AND "longitude" IS NULL)
+    OR
+    (
+      "latitude" IS NOT NULL
+      AND "longitude" IS NOT NULL
+      AND "latitude" BETWEEN -90 AND 90
+      AND "longitude" BETWEEN -180 AND 180
+    )
+  )`,
+)
 export class Facility extends VerifiableEntity {
   @ManyToOne('Village', { nullable: false, onDelete: 'RESTRICT' })
   @JoinColumn({

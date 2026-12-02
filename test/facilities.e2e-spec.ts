@@ -246,10 +246,11 @@ describe('Facilities module (e2e)', () => {
         name: 'Unknown source',
         type: FacilityType.SCHOOL,
         latitude: 32,
+        longitude: 35,
       })
       .expect(422);
 
-    await httpAs(app!, admin)
+    const response = await httpAs(app!, admin)
       .post(path())
       .send({
         sourceId: fixtureIds.sources[0],
@@ -257,7 +258,19 @@ describe('Facilities module (e2e)', () => {
         type: FacilityType.SCHOOL,
         latitude: 32,
       })
-      .expect(422);
+      .expect(400);
+
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(response.body.error.details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          field: 'latitude',
+          messages: expect.arrayContaining([
+            expect.stringContaining('longitude'),
+          ]),
+        }),
+      ]),
+    );
   });
 
   it('updates PENDING facilities but not VERIFIED or REJECTED facilities', async () => {

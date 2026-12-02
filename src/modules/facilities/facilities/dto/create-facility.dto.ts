@@ -11,6 +11,10 @@ import {
   Max,
   MaxLength,
   Min,
+  Validate,
+  ValidationArguments,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
 } from 'class-validator';
 import { FacilityType } from '../enums/facility-type.enum';
 
@@ -18,6 +22,27 @@ export const FACILITY_NAME_MAX_LENGTH = 150;
 
 export const trimFacilityName = ({ value }: { value: unknown }): unknown =>
   typeof value === 'string' ? value.trim() : value;
+
+@ValidatorConstraint({ name: 'facilityCoordinatesPair', async: false })
+export class FacilityCoordinatesPairConstraint
+  implements ValidatorConstraintInterface
+{
+  validate(_value: unknown, args: ValidationArguments): boolean {
+    const object = args.object as {
+      latitude?: number | null;
+      longitude?: number | null;
+    };
+    const latitudeMissing =
+      object.latitude === undefined || object.latitude === null;
+    const longitudeMissing =
+      object.longitude === undefined || object.longitude === null;
+    return latitudeMissing === longitudeMissing;
+  }
+
+  defaultMessage(): string {
+    return 'latitude and longitude must both be provided or both be null';
+  }
+}
 
 export class CreateFacilityDto {
   @ApiProperty({
@@ -80,6 +105,7 @@ export class CreateFacilityDto {
   @IsNumber()
   @Min(-90)
   @Max(90)
+  @Validate(FacilityCoordinatesPairConstraint)
   latitude?: number | null;
 
   @ApiPropertyOptional({
@@ -93,5 +119,6 @@ export class CreateFacilityDto {
   @IsNumber()
   @Min(-180)
   @Max(180)
+  @Validate(FacilityCoordinatesPairConstraint)
   longitude?: number | null;
 }

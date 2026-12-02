@@ -17,6 +17,7 @@ import { HeritageModule } from './modules/heritage/heritage.module';
 import { GeocodingModule } from './modules/geocoding/geocoding.module';
 import { GeographyModule } from './modules/geography/geography.module';
 import { EconomyModule } from './modules/economy/economy.module';
+import { FacilitiesModule } from './modules/facilities/facilities.module';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { EconomyModule } from './modules/economy/economy.module';
     GeocodingModule,
     GeographyModule,
     EconomyModule,
+    FacilitiesModule,
   ],
 })
 export class AppModule {}

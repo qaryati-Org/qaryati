@@ -156,6 +156,19 @@ describe('Economic statistic DTO validation', () => {
     );
   });
 
+  it('accepts current and past integer reference years', async () => {
+    const currentYear = new Date().getFullYear();
+    const pastYear = Math.max(1, currentYear - 1);
+    for (const referenceYear of [currentYear, pastYear]) {
+      await expect(
+        validateDto(CreateEconomicStatisticDto, {
+          ...validInput,
+          referenceYear,
+        }),
+      ).resolves.toHaveLength(0);
+    }
+  });
+
   describe('UpdateEconomicStatisticDto', () => {
     it('allows empty partial updates and validates either period field independently', async () => {
       await expect(
@@ -182,6 +195,17 @@ describe('Economic statistic DTO validation', () => {
         expect.objectContaining({ property: 'periodType' }),
       );
     });
+
+    it.each([0, 2025.5, '2025'])(
+      'retains integer and lower-bound validation for update year %p',
+      async (referenceYear) => {
+        await expect(
+          validateDto(UpdateEconomicStatisticDto, { referenceYear }),
+        ).resolves.toContainEqual(
+          expect.objectContaining({ property: 'referenceYear' }),
+        );
+      },
+    );
   });
 
   describe('EconomicStatisticQueryDto', () => {

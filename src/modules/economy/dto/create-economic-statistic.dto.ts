@@ -37,8 +37,9 @@ export class CreateEconomicStatisticDto {
   @ApiProperty({
     type: String,
     pattern: '^-?\\d{1,14}(?:\\.\\d{1,4})?$',
+    example: '12500.5',
     description:
-      'Decimal string with up to 14 integer digits and 4 fractional digits.',
+      'Send as a JSON string, not a JSON number, to preserve exact decimal precision. Decimal string with up to 14 integer digits and 4 fractional digits.',
   })
   @IsString()
   @Matches(/^-?\d{1,14}(?:\.\d{1,4})?$/, {
@@ -54,7 +55,12 @@ export class CreateEconomicStatisticDto {
   @MaxLength(50)
   unit!: string;
 
-  @ApiProperty({ minimum: 1, maximum: 2100 })
+  @ApiProperty({
+    minimum: 1,
+    maximum: 2100,
+    description:
+      'Must not be later than the current calendar year; checked by the service.',
+  })
   @IsInt()
   @Min(1)
   @Max(2100)

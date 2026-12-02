@@ -162,7 +162,7 @@ describe('EconomicActivityService', () => {
       );
 
       await expect(service.create(createDto())).rejects.toBeInstanceOf(
-        NotFoundException,
+        UnprocessableEntityException,
       );
       expect(sources.ensureExists).not.toHaveBeenCalled();
       expect(repository.save).not.toHaveBeenCalled();
@@ -176,6 +176,14 @@ describe('EconomicActivityService', () => {
       await expect(service.create(createDto())).rejects.toBeInstanceOf(
         UnprocessableEntityException,
       );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('does not convert unrelated village lookup errors', async () => {
+      const error = new Error('Village lookup failed');
+      villages.ensureExists.mockRejectedValueOnce(error);
+
+      await expect(service.create(createDto())).rejects.toBe(error);
       expect(repository.save).not.toHaveBeenCalled();
     });
 
@@ -490,6 +498,23 @@ describe('EconomicActivityService', () => {
 
       expect(villages.ensureExists).toHaveBeenCalledWith(OTHER_VILLAGE_ID);
       expect(sources.ensureExists).toHaveBeenCalledWith(OTHER_SOURCE_ID);
+    });
+
+    it('converts only a missing body village reference to 422', async () => {
+      repository.findOneBy.mockResolvedValueOnce(activity());
+      villages.ensureExists.mockRejectedValueOnce(
+        new NotFoundException('Village does not exist'),
+      );
+
+      await expect(
+        service.update(
+          ACTIVITY_ID,
+          Object.assign(new UpdateEconomicActivityDto(), {
+            villageId: OTHER_VILLAGE_ID,
+          }),
+        ),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(repository.update).not.toHaveBeenCalled();
     });
 
     it('conflicts when a conditional update no longer affects a PENDING row', async () => {

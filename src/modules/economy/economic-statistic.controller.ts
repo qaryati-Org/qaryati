@@ -95,7 +95,6 @@ export class EconomicStatisticController {
   @ApiForbiddenResponse({
     description: 'Role is not permitted to create statistics',
   })
-  @ApiNotFoundResponse({ description: 'Village or source not found' })
   @ApiConflictResponse({ description: 'Duplicate verified statistic' })
   @ApiUnprocessableEntityResponse({
     description: 'Village or source not found',
@@ -117,6 +116,11 @@ export class EconomicStatisticController {
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
   @ApiConflictResponse({
     description: 'Only PENDING statistics can be updated',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid statistic ID' })
+  @ApiNotFoundResponse({ description: 'Economic statistic not found' })
+  @ApiUnprocessableEntityResponse({
+    description: 'Invalid reference or period combination',
   })
   update(
     @Param('id', new ParseUUIDPipe()) id: string,

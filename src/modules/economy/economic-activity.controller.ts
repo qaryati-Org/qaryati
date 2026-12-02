@@ -91,7 +91,6 @@ export class EconomicActivityController {
   @ApiForbiddenResponse({
     description: 'Role is not permitted to create activities',
   })
-  @ApiNotFoundResponse({ description: 'Village or source not found' })
   @ApiConflictResponse({ description: 'Duplicate verified activity' })
   @ApiUnprocessableEntityResponse({
     description: 'Village or source not found',
@@ -109,6 +108,11 @@ export class EconomicActivityController {
   @ApiOkResponse({ type: EconomicActivityResponseDto })
   @ApiConflictResponse({
     description: 'Only PENDING activities can be updated',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid activity ID' })
+  @ApiNotFoundResponse({ description: 'Economic activity not found' })
+  @ApiUnprocessableEntityResponse({
+    description: 'Village or source reference does not exist',
   })
   update(
     @Param('id', new ParseUUIDPipe()) id: string,

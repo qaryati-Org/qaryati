@@ -40,6 +40,9 @@ export class UpdateEconomicStatisticDto {
   @ApiPropertyOptional({
     type: String,
     pattern: '^-?\\d{1,14}(?:\\.\\d{1,4})?$',
+    example: '12500.5',
+    description:
+      'Send as a JSON string, not a JSON number, to preserve exact decimal precision.',
   })
   @ValidateIf((_object, value) => value !== undefined)
   @IsString()
@@ -57,7 +60,12 @@ export class UpdateEconomicStatisticDto {
   @MaxLength(50)
   unit?: string;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 2100 })
+  @ApiPropertyOptional({
+    minimum: 1,
+    maximum: 2100,
+    description:
+      'Must not be later than the current calendar year; checked by the service.',
+  })
   @ValidateIf((_object, value) => value !== undefined)
   @IsInt()
   @Min(1)

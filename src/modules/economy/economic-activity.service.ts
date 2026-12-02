@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryDeepPartialEntity, Repository } from 'typeorm';
@@ -53,7 +54,7 @@ export class EconomicActivityService {
   async create(
     dto: CreateEconomicActivityDto,
   ): Promise<EconomicActivityResponseDto> {
-    await this.villages.ensureExists(dto.villageId);
+    await this.ensureVillageExists(dto.villageId);
     await this.sources.ensureExists(dto.sourceId);
 
     const activity = this.activities.create({
@@ -151,7 +152,7 @@ export class EconomicActivityService {
 
     const patch: QueryDeepPartialEntity<EconomicActivity> = {};
     if (dto.villageId !== undefined) {
-      await this.villages.ensureExists(dto.villageId);
+      await this.ensureVillageExists(dto.villageId);
       patch.villageId = dto.villageId;
     }
     if (dto.sourceId !== undefined) {
@@ -279,6 +280,17 @@ export class EconomicActivityService {
       throw new NotFoundException(`Economic activity ${id} not found`);
     }
     return activity;
+  }
+
+  private async ensureVillageExists(villageId: string): Promise<void> {
+    try {
+      await this.villages.ensureExists(villageId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new UnprocessableEntityException(error.message);
+      }
+      throw error;
+    }
   }
 
   private handleWriteError(error: unknown): never {

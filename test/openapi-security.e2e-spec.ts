@@ -51,10 +51,12 @@ describe('OpenAPI security (e2e)', () => {
     ['/api/v1/villages/{villageId}/facilities/{id}', 'patch'],
     ['/api/v1/villages/{villageId}/facilities/{id}/verify', 'post'],
     ['/api/v1/villages/{villageId}/facilities/{id}/reject', 'post'],
+    ['/api/v1/villages/{villageId}/facilities/{id}', 'delete'],
     ['/api/v1/villages/{villageId}/services', 'post'],
     ['/api/v1/villages/{villageId}/services/{id}', 'patch'],
     ['/api/v1/villages/{villageId}/services/{id}/verify', 'post'],
     ['/api/v1/villages/{villageId}/services/{id}/reject', 'post'],
+    ['/api/v1/villages/{villageId}/services/{id}', 'delete'],
   ])('requires a bearer token for %s %s', (path, method) => {
     expect(usesBearer(operation(path, method))).toBe(true);
   });

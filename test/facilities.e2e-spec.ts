@@ -332,4 +332,30 @@ describe('Facilities module (e2e)', () => {
       .post(`${path()}/${duplicate}/verify`)
       .expect(409);
   });
+
+  it('allows ADMIN to delete PENDING and REJECTED facilities only', async () => {
+    const pending = await insertFacility(VerificationStatus.PENDING);
+    await httpAs(app!, admin).delete(`${path()}/${pending}`).expect(204);
+    await request(app!.getHttpServer()).get(`${path()}/${pending}`).expect(404);
+
+    const rejected = await insertFacility(VerificationStatus.REJECTED);
+    await httpAs(app!, admin).delete(`${path()}/${rejected}`).expect(204);
+    await request(app!.getHttpServer())
+      .get(`${path()}/${rejected}`)
+      .expect(404);
+
+    const verified = await insertFacility(VerificationStatus.VERIFIED);
+    await httpAs(app!, admin).delete(`${path()}/${verified}`).expect(409);
+  });
+
+  it('restricts facility deletion to ADMIN and scopes it to the village', async () => {
+    const id = await insertFacility(VerificationStatus.PENDING);
+    await request(app!.getHttpServer()).delete(`${path()}/${id}`).expect(401);
+    for (const caller of [viewer, editor, verifier]) {
+      await httpAs(app!, caller).delete(`${path()}/${id}`).expect(403);
+    }
+    await httpAs(app!, admin)
+      .delete(`${path(fixtureIds.otherVillage)}/${id}`)
+      .expect(404);
+  });
 });

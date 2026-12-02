@@ -21,7 +21,7 @@ pagination behavior, and audit infrastructure.
 
 - `FacilitiesController` and `FacilitiesService`
 - `VillageServicesController` and `VillageServicesService`
-- `Facility` and `VillageService` entities
+- `Facility` and `VillageUtility` entities
 
 The controllers bind nested route parameters, query parameters, request DTOs,
 the optional authenticated user, and JWT-derived reviewer identity. They keep
@@ -91,7 +91,7 @@ Facility types:
 
 ### Village Service
 
-The `VillageService` entity stores:
+The `VillageUtility` entity stores:
 
 | Field          | Required | Description                                           |
 | -------------- | -------- | ----------------------------------------------------- |
@@ -208,14 +208,15 @@ the global JWT and role guards.
 
 ### Facilities endpoints
 
-| Method  | Route                                               | Access                                              | Input                | Response             |
-| ------- | --------------------------------------------------- | --------------------------------------------------- | -------------------- | -------------------- |
-| `GET`   | `/api/v1/villages/:villageId/facilities`            | Public with optional auth                           | Query DTO            | `200` paginated list |
-| `GET`   | `/api/v1/villages/:villageId/facilities/:id`        | Public for verified; role-restricted for unverified | UUID path parameters | `200` response DTO   |
-| `POST`  | `/api/v1/villages/:villageId/facilities`            | `EDITOR`, `ADMIN`                                   | `CreateFacilityDto`  | `201` response DTO   |
-| `PATCH` | `/api/v1/villages/:villageId/facilities/:id`        | `EDITOR`, `ADMIN`                                   | `UpdateFacilityDto`  | `200` response DTO   |
-| `POST`  | `/api/v1/villages/:villageId/facilities/:id/verify` | `VERIFIER`, `ADMIN`                                 | `VerifyFacilityDto`  | `200` response DTO   |
-| `POST`  | `/api/v1/villages/:villageId/facilities/:id/reject` | `VERIFIER`, `ADMIN`                                 | `RejectFacilityDto`  | `200` response DTO   |
+| Method   | Route                                               | Access                                              | Input                | Response             |
+| -------- | --------------------------------------------------- | --------------------------------------------------- | -------------------- | -------------------- |
+| `GET`    | `/api/v1/villages/:villageId/facilities`            | Public with optional auth                           | Query DTO            | `200` paginated list |
+| `GET`    | `/api/v1/villages/:villageId/facilities/:id`        | Public for verified; role-restricted for unverified | UUID path parameters | `200` response DTO   |
+| `POST`   | `/api/v1/villages/:villageId/facilities`            | `EDITOR`, `ADMIN`                                   | `CreateFacilityDto`  | `201` response DTO   |
+| `PATCH`  | `/api/v1/villages/:villageId/facilities/:id`        | `EDITOR`, `ADMIN`                                   | `UpdateFacilityDto`  | `200` response DTO   |
+| `POST`   | `/api/v1/villages/:villageId/facilities/:id/verify` | `VERIFIER`, `ADMIN`                                 | `VerifyFacilityDto`  | `200` response DTO   |
+| `POST`   | `/api/v1/villages/:villageId/facilities/:id/reject` | `VERIFIER`, `ADMIN`                                 | `RejectFacilityDto`  | `200` response DTO   |
+| `DELETE` | `/api/v1/villages/:villageId/facilities/:id`        | `ADMIN`                                             | UUID path parameters | `204` No Content     |
 
 Facility list query parameters:
 
@@ -232,20 +233,26 @@ Create requires `sourceId`, `name`, and `type`. `description`, `address`,
 `latitude`, and `longitude` are optional. A latitude/longitude pair must be
 both present or both omitted/null.
 
+For partial Facility updates, a single supplied coordinate is validated against
+the stored effective state: it succeeds when the other coordinate already
+exists, and fails with `VALIDATION_ERROR` field details when the final state
+would contain only one coordinate. Clearing both coordinates is valid.
+
 Update accepts only `name`, `type`, `description`, `address`, `latitude`, and
 `longitude`. `sourceId`, `villageId`, `status`, and review metadata are not
 client-editable.
 
 ### Village Services endpoints
 
-| Method  | Route                                             | Access                                              | Input                     | Response             |
-| ------- | ------------------------------------------------- | --------------------------------------------------- | ------------------------- | -------------------- |
-| `GET`   | `/api/v1/villages/:villageId/services`            | Public with optional auth                           | Query DTO                 | `200` paginated list |
-| `GET`   | `/api/v1/villages/:villageId/services/:id`        | Public for verified; role-restricted for unverified | UUID path parameters      | `200` response DTO   |
-| `POST`  | `/api/v1/villages/:villageId/services`            | `EDITOR`, `ADMIN`                                   | `CreateVillageServiceDto` | `201` response DTO   |
-| `PATCH` | `/api/v1/villages/:villageId/services/:id`        | `EDITOR`, `ADMIN`                                   | `UpdateVillageServiceDto` | `200` response DTO   |
-| `POST`  | `/api/v1/villages/:villageId/services/:id/verify` | `VERIFIER`, `ADMIN`                                 | `VerifyVillageServiceDto` | `200` response DTO   |
-| `POST`  | `/api/v1/villages/:villageId/services/:id/reject` | `VERIFIER`, `ADMIN`                                 | `RejectVillageServiceDto` | `200` response DTO   |
+| Method   | Route                                             | Access                                              | Input                     | Response             |
+| -------- | ------------------------------------------------- | --------------------------------------------------- | ------------------------- | -------------------- |
+| `GET`    | `/api/v1/villages/:villageId/services`            | Public with optional auth                           | Query DTO                 | `200` paginated list |
+| `GET`    | `/api/v1/villages/:villageId/services/:id`        | Public for verified; role-restricted for unverified | UUID path parameters      | `200` response DTO   |
+| `POST`   | `/api/v1/villages/:villageId/services`            | `EDITOR`, `ADMIN`                                   | `CreateVillageServiceDto` | `201` response DTO   |
+| `PATCH`  | `/api/v1/villages/:villageId/services/:id`        | `EDITOR`, `ADMIN`                                   | `UpdateVillageServiceDto` | `200` response DTO   |
+| `POST`   | `/api/v1/villages/:villageId/services/:id/verify` | `VERIFIER`, `ADMIN`                                 | `VerifyVillageServiceDto` | `200` response DTO   |
+| `POST`   | `/api/v1/villages/:villageId/services/:id/reject` | `VERIFIER`, `ADMIN`                                 | `RejectVillageServiceDto` | `200` response DTO   |
+| `DELETE` | `/api/v1/villages/:villageId/services/:id`        | `ADMIN`                                             | UUID path parameters      | `204` No Content     |
 
 Village Service list query parameters:
 

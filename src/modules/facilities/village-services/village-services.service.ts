@@ -8,7 +8,7 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryDeepPartialEntity, Repository } from 'typeorm';
+import { In, QueryDeepPartialEntity, Repository } from 'typeorm';
 import {
   isForeignKeyViolation,
   isUniqueViolation,
@@ -31,7 +31,7 @@ import { RejectVillageServiceDto } from './dto/reject-village-service.dto';
 import { UpdateVillageServiceDto } from './dto/update-village-service.dto';
 import { VerifyVillageServiceDto } from './dto/verify-village-service.dto';
 import { VillageServiceResponseDto } from './dto/village-service-response.dto';
-import { VillageService as VillageServiceEntity } from './entities/village-service.entity';
+import { VillageUtility } from './entities/village-service.entity';
 
 const VERIFIED_VILLAGE_SERVICE_IDENTITY_CONSTRAINT =
   'uq_village_services_verified_identity';
@@ -50,8 +50,8 @@ export interface VillageServiceReviewerContext {
 @Injectable()
 export class VillageServicesService {
   constructor(
-    @InjectRepository(VillageServiceEntity)
-    private readonly villageServices: Repository<VillageServiceEntity>,
+    @InjectRepository(VillageUtility)
+    private readonly villageServices: Repository<VillageUtility>,
     private readonly villages: SharedVillageService,
     private readonly sources: SourceService,
   ) {}
@@ -77,7 +77,7 @@ export class VillageServicesService {
       reviewNote: null,
     });
 
-    let saved: VillageServiceEntity;
+    let saved: VillageUtility;
     try {
       saved = await this.villageServices.save(villageService);
     } catch (error) {
@@ -173,7 +173,7 @@ export class VillageServicesService {
       );
     }
 
-    const patch: QueryDeepPartialEntity<VillageServiceEntity> = {};
+    const patch: QueryDeepPartialEntity<VillageUtility> = {};
     if (dto.serviceType !== undefined) patch.serviceType = dto.serviceType;
     if (dto.availability !== undefined) patch.availability = dto.availability;
     if (dto.coverage !== undefined) patch.coverage = dto.coverage;
@@ -235,10 +235,31 @@ export class VillageServicesService {
     );
   }
 
+  async remove(villageId: string, serviceId: string): Promise<void> {
+    await this.villages.ensureExists(villageId);
+    const villageService = await this.getOrFail(villageId, serviceId);
+    if (villageService.status === VerificationStatus.VERIFIED) {
+      throw new ConflictException(
+        'VERIFIED village services cannot be deleted',
+      );
+    }
+
+    const result = await this.villageServices.delete({
+      id: serviceId,
+      villageId,
+      status: In([VerificationStatus.PENDING, VerificationStatus.REJECTED]),
+    });
+    if (result.affected !== 1) {
+      throw new ConflictException(
+        'Village service status changed before deletion',
+      );
+    }
+  }
+
   private async getOrFail(
     villageId: string,
     serviceId: string,
-  ): Promise<VillageServiceEntity> {
+  ): Promise<VillageUtility> {
     const villageService = await this.villageServices.findOneBy({
       id: serviceId,
       villageId,
@@ -300,7 +321,7 @@ export class VillageServicesService {
   }
 
   private async toResponse(
-    villageService: VillageServiceEntity,
+    villageService: VillageUtility,
   ): Promise<VillageServiceResponseDto> {
     const [source] = await this.sources.findByIds([villageService.sourceId]);
     if (!source) {

@@ -63,7 +63,8 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
 
     url.searchParams.set('q', normalizedAddress);
     url.searchParams.set('format', 'jsonv2');
-    url.searchParams.set('limit', '1');
+    url.searchParams.set('limit', '5');
+    url.searchParams.set('countrycodes', 'ps');
 
     let result: GeocodingResult | null;
 
@@ -101,5 +102,53 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
     }
 
     return result;
+  }
+
+  async geocodeCandidates(address: string): Promise<GeocodingResult[]> {
+    const normalizedAddress = address.trim();
+    if (normalizedAddress.length === 0) {
+      throw new BadRequestException('Address must not be empty');
+    }
+
+    const cacheKey = normalizedAddress.replace(/\s+/g, ' ').toLowerCase();
+    const cachedResult = this.cacheService.get(cacheKey);
+    if (cachedResult !== null) {
+      return [cachedResult];
+    }
+
+    const geocodingConfig = this.configService.get('geocoding', {
+      infer: true,
+    });
+    const url = new URL('/search', geocodingConfig.baseUrl);
+    url.searchParams.set('q', normalizedAddress);
+    url.searchParams.set('format', 'jsonv2');
+    url.searchParams.set('limit', '5');
+    url.searchParams.set('countrycodes', 'ps');
+
+    try {
+      const candidates = await this.retryService.execute(async () => {
+        const response = await this.httpClient.get(url, {
+          headers: { 'User-Agent': geocodingConfig.userAgent },
+          timeoutMs: geocodingConfig.timeoutMs,
+        });
+        return this.responseParser.parseMany(await response.json());
+      }, this.retryPolicy);
+      if (candidates.length > 0) {
+        this.cacheService.set(cacheKey, candidates[0]);
+      }
+      return candidates;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.warn(`Nominatim geocoding request failed: ${message}`);
+      if (
+        error instanceof HttpNetworkError ||
+        (error instanceof HttpResponseError && error.status === 429)
+      ) {
+        throw new ServiceUnavailableException(
+          'Geocoding provider is unavailable',
+        );
+      }
+      throw new BadGatewayException('Geocoding provider request failed');
+    }
   }
 }

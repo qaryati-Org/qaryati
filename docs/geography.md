@@ -43,14 +43,14 @@ src/modules/geocoding/
 test/geography.e2e-spec.ts
 ```
 
-| Layer                  | Responsibility                                                                                                                                    |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GeographyController`  | Exposes geocode and nearby-village routes, applies route roles where needed, and delegates to `GeographyService`.                                 |
-| `GeographyService`     | Builds the village address, calls the injected provider, saves coordinates conditionally, and queries nearby villages with a distance expression. |
-| DTOs                   | Validate the nearby radius and describe the nearby response. The geocode route has no request-body DTO.                                           |
-| Village entity/service | Own the persisted coordinates, village hierarchy, and village response shape.                                                                     |
-| Geocoding provider     | Supplies the `GeocodingProvider` interface used by Geography to resolve an address.                                                               |
-| Module                 | Registers the `Village` repository, controller, and service; imports `VillageModule` and `GeocodingModule`.                                       |
+| Layer                           | Responsibility                                                                                                                |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `GeographyController`           | Exposes geocode and nearby-village routes, applies route roles where needed, and delegates to `GeographyService`.             |
+| `GeographyService`              | Builds the village address, calls the injected provider, delegates coordinate persistence and nearby SQL to `VillageService`. |
+| DTOs                            | Validate the nearby radius and describe the nearby response. The geocode route has no request-body DTO.                       |
+| Village entity / VillageService | Own the persisted coordinates, village hierarchy, village response shape, and coordinate/nearby operations.                   |
+| Geocoding provider              | Supplies the `GeocodingProvider` interface used by Geography to resolve an address.                                           |
+| Module                          | Registers the controller and service; imports `VillageModule` and `GeocodingModule`.                                          |
 
 `GeographyModule` is configured in
 [`geography.module.ts`](../src/modules/geography/geography.module.ts). It
@@ -94,9 +94,14 @@ No Geography migration enables PostGIS or introduces `geometry`/`geography`
 types. Nearby distances are calculated in SQL from the two numeric
 coordinates.
 
-The coordinate migration was inspected as source; this documentation task did
-not execute it against PostgreSQL. See the [Geocoding data flow](geocoding.md)
-for how coordinates are obtained and persisted.
+The `1796200800766-AddVillageCoordinateCheck` migration first detects existing
+villages with null-coordinate pairs or out-of-range values and throws with the
+affected record IDs and coordinates. It does not repair or delete data. If the
+data is clean, it adds `chk_villages_coordinates`, matching the Village entity:
+both coordinates must be null or both must be present within latitude `-90`
+through `90` and longitude `-180` through `180`. See the
+[Geocoding data flow](geocoding.md) for how coordinates are obtained and
+persisted.
 
 ## D. Geographic business rules
 
@@ -105,9 +110,10 @@ for how coordinates are obtained and persisted.
 - Coordinates use decimal degrees. The Village create/update DTOs accept
   optional nullable numeric values and validate latitude from `-90` through
   `90`, and longitude from `-180` through `180`.
-- The DTOs do not require latitude and longitude to be supplied together.
-  The database columns are nullable and have no corresponding SQL range or
-  pair constraint.
+- The Village DTOs validate latitude and longitude together: create requests
+  and effective PATCH states must contain both coordinates or neither.
+  A PostgreSQL pair/range check on `villages` provides the final database
+  integrity guard.
 - Geocoding refuses to run if either coordinate is already non-null. It only
   saves a provider result when both database values are null.
 - A nearby search requires both coordinates on its reference village.
@@ -227,10 +233,10 @@ An empty result is returned as `{ "data": [] }`.
 ### Village Module
 
 Geography imports `VillageModule` and calls `VillageService.findOne()` to
-resolve the reference village, its names, governorate, and response. The
-Village service owns the table and exposes the response DTO. Geography also
-uses a TypeORM repository for a conditional coordinate update and for the
-nearby SQL query.
+resolve the reference village, its names, governorate, and response. It also
+uses `VillageService.setCoordinatesIfNull()` for conditional coordinate
+persistence and `VillageService.findNearby()` for nearby SQL. Geography does
+not inject a `Village` repository directly.
 
 Village create/update requests can supply coordinates directly under the
 Village DTO range checks. Geography's geocode operation is a separate
@@ -280,9 +286,9 @@ documentation task.
 
 Limitations confirmed by the implementation:
 
-- Database columns do not enforce coordinate ranges or require coordinates
-  as a pair; those checks are in request DTOs and the Nominatim response
-  parser, not in SQL.
+- Database columns are protected by `chk_villages_coordinates`, which requires
+  both coordinates to be null or both to be present and within range.
+  Village DTOs validate create and effective PATCH pairs before writes.
 - The nearby query has no pagination, administrative-area filter, or
   Palestine-specific boundary.
 - The nearest-village query uses numeric coordinates and Haversine SQL, not a

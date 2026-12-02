@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { VerificationStatus } from '../../../source';
-import { VillageService as VillageServiceEntity } from '../entities/village-service.entity';
+import { VillageUtility } from '../entities/village-service.entity';
 import { ServiceAvailability } from '../enums/service-availability.enum';
 import { VillageServiceType } from '../enums/village-service-type.enum';
 
@@ -91,7 +91,7 @@ export class VillageServiceResponseDto {
   updatedAt!: Date;
 
   static from(
-    villageService: VillageServiceEntity,
+    villageService: VillageUtility,
     source: VillageServiceSourceData,
   ): VillageServiceResponseDto {
     return {

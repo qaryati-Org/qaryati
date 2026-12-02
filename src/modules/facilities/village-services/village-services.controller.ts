@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -17,6 +18,7 @@ import {
   ApiCreatedResponse,
   ApiExtraModels,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -180,6 +182,33 @@ export class VillageServicesController {
     @Body() dto: UpdateVillageServiceDto,
   ): Promise<VillageServiceResponseDto> {
     return this.villageServicesService.update(villageId, id, dto);
+  }
+
+  @Delete(':id')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete a pending or rejected village service',
+  })
+  @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
+  @ApiParam({ name: 'id', type: String, description: 'Village service UUID' })
+  @ApiNoContentResponse({ description: 'Village service deleted' })
+  @ApiBadRequestResponse({ description: 'Invalid village or service ID' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
+  @ApiForbiddenResponse({
+    description: 'Only ADMIN can delete village services',
+  })
+  @ApiNotFoundResponse({
+    description: 'Village or village service not found',
+  })
+  @ApiConflictResponse({
+    description: 'VERIFIED village services cannot be deleted',
+  })
+  remove(
+    @Param('villageId', new ParseUUIDPipe()) villageId: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    return this.villageServicesService.remove(villageId, id);
   }
 
   @Post(':id/verify')

@@ -7,7 +7,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { QueryFailedError, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../../auth';
 import { Role } from '../../auth';
 import { SourceService, VerificationStatus } from '../../source';
@@ -102,6 +102,7 @@ describe('FacilitiesService', () => {
     save: jest.Mock;
     findOneBy: jest.Mock;
     update: jest.Mock;
+    delete: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
   let queryBuilder: {
@@ -145,6 +146,7 @@ describe('FacilitiesService', () => {
       save: jest.fn((record: Facility) => Promise.resolve(record)),
       findOneBy: jest.fn().mockResolvedValue(null),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
       createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
     };
     villages = { ensureExists: jest.fn().mockResolvedValue(undefined) };
@@ -667,6 +669,59 @@ describe('FacilitiesService', () => {
           Object.assign(new UpdateFacilityDto(), { name: 'Changed' }),
         ),
       ).rejects.toBe(unrelatedError);
+    });
+  });
+
+  describe('remove', () => {
+    it('returns 404 for missing village or record', async () => {
+      villages.ensureExists.mockRejectedValueOnce(
+        new NotFoundException('Village not found'),
+      );
+      await expect(
+        service.remove(VILLAGE_ID, FACILITY_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.findOneBy).not.toHaveBeenCalled();
+
+      repository.findOneBy.mockResolvedValueOnce(null);
+      await expect(
+        service.remove(VILLAGE_ID, FACILITY_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([VerificationStatus.PENDING, VerificationStatus.REJECTED])(
+      'deletes a %s facility with a conditional delete',
+      async (status) => {
+        repository.findOneBy.mockResolvedValueOnce(facility({ status }));
+
+        await expect(
+          service.remove(VILLAGE_ID, FACILITY_ID),
+        ).resolves.toBeUndefined();
+
+        expect(repository.delete).toHaveBeenCalledWith({
+          id: FACILITY_ID,
+          villageId: VILLAGE_ID,
+          status: In([VerificationStatus.PENDING, VerificationStatus.REJECTED]),
+        });
+      },
+    );
+
+    it('rejects deleting a VERIFIED facility', async () => {
+      repository.findOneBy.mockResolvedValueOnce(
+        facility({ status: VerificationStatus.VERIFIED }),
+      );
+      await expect(
+        service.remove(VILLAGE_ID, FACILITY_ID),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.delete).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 when the conditional delete affects no rows', async () => {
+      repository.findOneBy.mockResolvedValueOnce(facility());
+      repository.delete.mockResolvedValueOnce({ affected: 0 });
+      await expect(
+        service.remove(VILLAGE_ID, FACILITY_ID),
+      ).rejects.toBeInstanceOf(ConflictException);
     });
   });
 

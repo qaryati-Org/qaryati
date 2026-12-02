@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
   UnprocessableEntityException,
 } from '@nestjs/common';
-import { QueryFailedError, Repository } from 'typeorm';
+import { In, QueryFailedError, Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../../auth';
 import { Role } from '../../auth';
 import { SourceService, VerificationStatus } from '../../source';
@@ -16,7 +16,7 @@ import { QueryVillageServicesDto } from './dto/query-village-services.dto';
 import { RejectVillageServiceDto } from './dto/reject-village-service.dto';
 import { UpdateVillageServiceDto } from './dto/update-village-service.dto';
 import { VerifyVillageServiceDto } from './dto/verify-village-service.dto';
-import { VillageService as VillageServiceEntity } from './entities/village-service.entity';
+import { VillageUtility } from './entities/village-service.entity';
 import { ServiceAvailability } from './enums/service-availability.enum';
 import { VillageServiceType } from './enums/village-service-type.enum';
 import {
@@ -46,8 +46,8 @@ const reviewer: VillageServiceReviewerContext = {
 };
 
 const villageService = (
-  overrides: Partial<VillageServiceEntity> = {},
-): VillageServiceEntity => ({
+  overrides: Partial<VillageUtility> = {},
+): VillageUtility => ({
   id: SERVICE_ID,
   villageId: VILLAGE_ID,
   sourceId: SOURCE_ID,
@@ -106,6 +106,7 @@ describe('VillageServicesService', () => {
     save: jest.Mock;
     findOneBy: jest.Mock;
     update: jest.Mock;
+    delete: jest.Mock;
     createQueryBuilder: jest.Mock;
   };
   let queryBuilder: {
@@ -145,12 +146,13 @@ describe('VillageServicesService', () => {
     }
 
     repository = {
-      create: jest.fn((fields: Partial<VillageServiceEntity>) =>
+      create: jest.fn((fields: Partial<VillageUtility>) =>
         villageService(fields),
       ),
-      save: jest.fn((record: VillageServiceEntity) => Promise.resolve(record)),
+      save: jest.fn((record: VillageUtility) => Promise.resolve(record)),
       findOneBy: jest.fn().mockResolvedValue(null),
       update: jest.fn().mockResolvedValue({ affected: 1 }),
+      delete: jest.fn().mockResolvedValue({ affected: 1 }),
       createQueryBuilder: jest.fn().mockReturnValue(queryBuilder),
     };
     villages = { ensureExists: jest.fn().mockResolvedValue(undefined) };
@@ -162,7 +164,7 @@ describe('VillageServicesService', () => {
     };
 
     service = new VillageServicesService(
-      repository as unknown as Repository<VillageServiceEntity>,
+      repository as unknown as Repository<VillageUtility>,
       villages as unknown as VillageService,
       sources as unknown as SourceService,
     );
@@ -567,6 +569,59 @@ describe('VillageServicesService', () => {
           Object.assign(new UpdateVillageServiceDto(), { quality: 'Updated' }),
         ),
       ).resolves.toMatchObject({ quality: 'Updated' });
+    });
+  });
+
+  describe('remove', () => {
+    it('returns 404 for missing village or record', async () => {
+      villages.ensureExists.mockRejectedValueOnce(
+        new NotFoundException('Village not found'),
+      );
+      await expect(
+        service.remove(VILLAGE_ID, SERVICE_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.findOneBy).not.toHaveBeenCalled();
+
+      repository.findOneBy.mockResolvedValueOnce(null);
+      await expect(
+        service.remove(VILLAGE_ID, SERVICE_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
+      expect(repository.delete).not.toHaveBeenCalled();
+    });
+
+    it.each([VerificationStatus.PENDING, VerificationStatus.REJECTED])(
+      'deletes a %s village service with a conditional delete',
+      async (status) => {
+        repository.findOneBy.mockResolvedValueOnce(villageService({ status }));
+
+        await expect(
+          service.remove(VILLAGE_ID, SERVICE_ID),
+        ).resolves.toBeUndefined();
+
+        expect(repository.delete).toHaveBeenCalledWith({
+          id: SERVICE_ID,
+          villageId: VILLAGE_ID,
+          status: In([VerificationStatus.PENDING, VerificationStatus.REJECTED]),
+        });
+      },
+    );
+
+    it('rejects deleting a VERIFIED village service', async () => {
+      repository.findOneBy.mockResolvedValueOnce(
+        villageService({ status: VerificationStatus.VERIFIED }),
+      );
+      await expect(
+        service.remove(VILLAGE_ID, SERVICE_ID),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.delete).not.toHaveBeenCalled();
+    });
+
+    it('returns 409 when the conditional delete affects no rows', async () => {
+      repository.findOneBy.mockResolvedValueOnce(villageService());
+      repository.delete.mockResolvedValueOnce({ affected: 0 });
+      await expect(
+        service.remove(VILLAGE_ID, SERVICE_ID),
+      ).rejects.toBeInstanceOf(ConflictException);
     });
   });
 

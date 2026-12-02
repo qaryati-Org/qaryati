@@ -86,6 +86,16 @@ describe('NominatimGeocodingProvider', () => {
 
     responseParser = {
       parse: parseMock,
+      parseMany: jest.fn().mockImplementation((data: unknown[]) =>
+        data.map((item: unknown) => {
+          const record = item as Record<string, string>;
+          return {
+            latitude: Number(record.lat),
+            longitude: Number(record.lon),
+            displayName: record.display_name,
+          };
+        }),
+      ),
     };
 
     executeMock = jest.fn(
@@ -163,7 +173,8 @@ describe('NominatimGeocodingProvider', () => {
 
     expect(url.searchParams.get('q')).toBe('Nablus, Palestine');
     expect(url.searchParams.get('format')).toBe('jsonv2');
-    expect(url.searchParams.get('limit')).toBe('1');
+    expect(url.searchParams.get('limit')).toBe('5');
+    expect(url.searchParams.get('countrycodes')).toBe('ps');
 
     expect(options).toEqual({
       headers: {
@@ -367,5 +378,25 @@ describe('NominatimGeocodingProvider', () => {
 
     expect(cacheGetMock).not.toHaveBeenCalled();
     expect(httpGetMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty address in candidate search', async () => {
+    await expect(provider.geocodeCandidates('   ')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(cacheGetMock).not.toHaveBeenCalled();
+    expect(httpGetMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the normalized cache entry for candidate search', async () => {
+    cacheGetMock.mockReturnValue(mockGeocodingResult);
+
+    await expect(
+      provider.geocodeCandidates('  Nablus,   Palestine  '),
+    ).resolves.toEqual([mockGeocodingResult]);
+
+    expect(cacheGetMock).toHaveBeenCalledWith('nablus, palestine');
+    expect(httpGetMock).not.toHaveBeenCalled();
+    expect(executeMock).not.toHaveBeenCalled();
   });
 });

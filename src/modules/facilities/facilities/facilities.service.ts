@@ -9,13 +9,19 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { QueryDeepPartialEntity, QueryFailedError, Repository } from 'typeorm';
+import {
+  In,
+  QueryDeepPartialEntity,
+  QueryFailedError,
+  Repository,
+} from 'typeorm';
 import { escapeLike } from '../../../common/database/escape-like';
 import {
   isForeignKeyViolation,
   isUniqueViolation,
 } from '../../../common/database/pg-errors';
 import { Paginated, paginate } from '../../../common/pagination/paginated';
+import { ValidationException } from '../../../common/errors/validation.exception';
 import type { AuthenticatedUser } from '../../auth';
 import { Role } from '../../auth';
 import {
@@ -241,6 +247,23 @@ export class FacilitiesService {
     );
   }
 
+  async remove(villageId: string, facilityId: string): Promise<void> {
+    await this.villages.ensureExists(villageId);
+    const facility = await this.getOrFail(villageId, facilityId);
+    if (facility.status === VerificationStatus.VERIFIED) {
+      throw new ConflictException('VERIFIED facilities cannot be deleted');
+    }
+
+    const result = await this.facilities.delete({
+      id: facilityId,
+      villageId,
+      status: In([VerificationStatus.PENDING, VerificationStatus.REJECTED]),
+    });
+    if (result.affected !== 1) {
+      throw new ConflictException('Facility status changed before deletion');
+    }
+  }
+
   private async getOrFail(
     villageId: string,
     facilityId: string,
@@ -318,9 +341,20 @@ export class FacilitiesService {
     longitude: number | null,
   ): void {
     if ((latitude === null) !== (longitude === null)) {
-      throw new BadRequestException(
-        'Latitude and longitude must both be provided or both be null',
-      );
+      throw new ValidationException([
+        {
+          field: 'latitude',
+          messages: [
+            'latitude and longitude must both be provided or both be null',
+          ],
+        },
+        {
+          field: 'longitude',
+          messages: [
+            'latitude and longitude must both be provided or both be null',
+          ],
+        },
+      ]);
     }
     if (latitude === null || longitude === null) {
       return;

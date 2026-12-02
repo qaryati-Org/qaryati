@@ -10,7 +10,7 @@ import { VillageServiceType } from '../enums/village-service-type.enum';
   unique: true,
   where: `"status" = 'VERIFIED'`,
 })
-export class VillageService extends VerifiableEntity {
+export class VillageUtility extends VerifiableEntity {
   @ManyToOne('Village', { nullable: false, onDelete: 'RESTRICT' })
   @JoinColumn({
     name: 'village_id',

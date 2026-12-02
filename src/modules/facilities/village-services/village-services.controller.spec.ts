@@ -26,6 +26,7 @@ describe('VillageServicesController with role enforcement', () => {
     findOne: jest.Mock;
     create: jest.Mock;
     update: jest.Mock;
+    remove: jest.Mock;
     verify: jest.Mock;
     reject: jest.Mock;
   };
@@ -50,6 +51,7 @@ describe('VillageServicesController with role enforcement', () => {
       }),
       create: jest.fn().mockResolvedValue(response),
       update: jest.fn().mockResolvedValue(response),
+      remove: jest.fn().mockResolvedValue(undefined),
       verify: jest.fn().mockResolvedValue(response),
       reject: jest.fn().mockResolvedValue(response),
     };
@@ -184,6 +186,32 @@ describe('VillageServicesController with role enforcement', () => {
       .set('Authorization', bearerFor(Role.ADMIN))
       .send({ sourceId: SOURCE_ID, unknown: true })
       .expect(400);
+  });
+
+  it('allows only ADMIN to delete and delegates the route IDs', async () => {
+    const path = `${BASE_PATH}/${SERVICE_ID}`;
+
+    await request(app.getHttpServer()).delete(path).expect(401);
+    for (const role of [Role.VIEWER, Role.EDITOR, Role.VERIFIER]) {
+      await request(app.getHttpServer())
+        .delete(path)
+        .set('Authorization', bearerFor(role))
+        .expect(403);
+    }
+    await request(app.getHttpServer())
+      .delete(path)
+      .set('Authorization', bearerFor(Role.ADMIN))
+      .expect(204);
+
+    expect(service.remove).toHaveBeenCalledWith(VILLAGE_ID, SERVICE_ID);
+  });
+
+  it('rejects invalid UUIDs for delete', async () => {
+    await request(app.getHttpServer())
+      .delete('/api/v1/villages/not-a-uuid/services/not-a-uuid')
+      .set('Authorization', bearerFor(Role.ADMIN))
+      .expect(400);
+    expect(service.remove).not.toHaveBeenCalled();
   });
 
   describe.each(['verify', 'reject'] as const)('POST :id/%s', (action) => {

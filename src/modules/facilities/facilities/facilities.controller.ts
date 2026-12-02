@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -17,6 +18,7 @@ import {
   ApiCreatedResponse,
   ApiExtraModels,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -170,6 +172,31 @@ export class FacilitiesController {
     @Body() dto: UpdateFacilityDto,
   ): Promise<FacilityResponseDto> {
     return this.facilitiesService.update(villageId, id, dto);
+  }
+
+  @Delete(':id')
+  @Roles(Role.ADMIN)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({
+    summary: 'Delete a pending or rejected facility',
+  })
+  @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
+  @ApiParam({ name: 'id', type: String, description: 'Facility UUID' })
+  @ApiNoContentResponse({ description: 'Facility deleted' })
+  @ApiBadRequestResponse({ description: 'Invalid village or facility ID' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
+  @ApiForbiddenResponse({
+    description: 'Only ADMIN can delete facilities',
+  })
+  @ApiNotFoundResponse({ description: 'Village or facility not found' })
+  @ApiConflictResponse({
+    description: 'VERIFIED facilities cannot be deleted',
+  })
+  remove(
+    @Param('villageId', new ParseUUIDPipe()) villageId: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ): Promise<void> {
+    return this.facilitiesService.remove(villageId, id);
   }
 
   @Post(':id/verify')

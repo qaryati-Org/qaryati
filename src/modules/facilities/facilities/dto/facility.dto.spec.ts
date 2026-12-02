@@ -122,12 +122,16 @@ describe('Facility DTO validation', () => {
           longitude: null,
         }),
       ).resolves.toHaveLength(0);
-      await expect(
-        validateDto(CreateFacilityDto, {
-          ...validInput,
-          latitude: 32.2,
-        }),
-      ).resolves.toHaveLength(0);
+      const latitudeOnly = await validateDto(CreateFacilityDto, {
+        ...validInput,
+        latitude: 32.2,
+      });
+      expect(properties(latitudeOnly)).toContain('latitude');
+      const longitudeOnly = await validateDto(CreateFacilityDto, {
+        ...validInput,
+        longitude: 35.2,
+      });
+      expect(properties(longitudeOnly)).toContain('longitude');
     });
 
     it('rejects fields outside the create contract', async () => {

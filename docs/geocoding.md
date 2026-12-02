@@ -23,18 +23,18 @@ Geocoding is implemented as its own NestJS module at
 `GeocodingModule` exports the `GEOCODING_PROVIDER` token; Geography depends
 on that interface rather than the concrete Nominatim class.
 
-| Component                               | Responsibility                                                                                                                                             |
-| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GeocodingProvider` / `GeocodingResult` | Provider contract: `geocode(address)` returns coordinates and `displayName`, or `null` when no result exists.                                              |
-| `GEOCODING_PROVIDER`                    | Nest injection token bound to `NominatimGeocodingProvider`.                                                                                                |
-| `HttpClient` / `HTTP_CLIENT`            | HTTP GET abstraction and token; the module binds it to `FetchHttpClient`.                                                                                  |
-| `NominatimGeocodingProvider`            | Trims input, checks cache, constructs the Nominatim search request, delegates retries, parses the response, and maps provider failures to HTTP exceptions. |
-| `NominatimResponseParser`               | Validates Nominatim's response array and first result, then converts coordinate strings to bounded numbers.                                                |
-| `GeocodingRetryService`                 | Executes a request and its policy-approved retries with delays.                                                                                            |
-| `NominatimRetryPolicy`                  | Defines retryable errors, retry count, delays, `Retry-After` handling, and retry logging.                                                                  |
-| `FetchHttpClient`                       | Uses Node's `fetch`, a per-instance rate limiter, and `AbortSignal.timeout`; wraps HTTP and network errors.                                                |
-| `RateLimiter`                           | Serializes calls and enforces a minimum interval between them.                                                                                             |
-| `GeocodingCacheService`                 | Stores successful results in a bounded in-memory TTL cache.                                                                                                |
+| Component                               | Responsibility                                                                                                                                                  |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GeocodingProvider` / `GeocodingResult` | Provider contract: `geocode(address)` returns one result or `null`; `geocodeCandidates(address)` returns multiple parsed candidates.                            |
+| `GEOCODING_PROVIDER`                    | Nest injection token bound to `NominatimGeocodingProvider`.                                                                                                     |
+| `HttpClient` / `HTTP_CLIENT`            | HTTP GET abstraction and token; the module binds it to `FetchHttpClient`.                                                                                       |
+| `NominatimGeocodingProvider`            | Trims input, checks cache, constructs the Nominatim search request, delegates retries, parses the response, and maps provider failures to HTTP exceptions.      |
+| `NominatimResponseParser`               | Validates Nominatim responses, parses structured administrative address fields, converts coordinate strings to bounded numbers, and skips malformed candidates. |
+| `GeocodingRetryService`                 | Executes a request and its policy-approved retries with delays.                                                                                                 |
+| `NominatimRetryPolicy`                  | Defines retryable errors, retry count, delays, `Retry-After` handling, and retry logging.                                                                       |
+| `FetchHttpClient`                       | Uses Node's `fetch`, a per-instance rate limiter, and `AbortSignal.timeout`; wraps HTTP and network errors.                                                     |
+| `RateLimiter`                           | Serializes calls and enforces a minimum interval between them.                                                                                                  |
+| `GeocodingCacheService`                 | Stores successful results in a bounded in-memory TTL cache.                                                                                                     |
 
 `GeocodingModule` provides these components and exports only
 `GEOCODING_PROVIDER`. It has no controller or database entity. The main
@@ -63,19 +63,20 @@ https://nominatim.openstreetmap.org/search
 `GEOCODING_BASE_URL` can override the base URL; the provider resolves a root
 `/search` path against it. Query parameters are:
 
-| Parameter | Value                                               |
-| --------- | --------------------------------------------------- |
-| `q`       | The trimmed address string.                         |
-| `format`  | `jsonv2`.                                           |
-| `limit`   | `1`; only the first result is requested and parsed. |
+| Parameter      | Value                                                       |
+| -------------- | ----------------------------------------------------------- |
+| `q`            | The trimmed address string.                                 |
+| `format`       | `jsonv2`.                                                   |
+| `limit`        | `5`; up to five candidate results are requested and parsed. |
+| `countrycodes` | `ps`; restrict candidate results to Palestine.              |
 
 The request includes the configured `User-Agent` header. The implementation
 does not send an API key or other authentication credential.
 
-Nominatim is expected to return a JSON array. For the first result, the parser
-requires string fields `lat`, `lon`, and `display_name`. It trims them,
-converts `lat` and `lon` to numbers, and rejects empty, non-finite, or
-out-of-range coordinates. Valid ranges are latitude `-90` through `90` and
+Nominatim is expected to return a JSON array. The parser requires string fields
+`lat`, `lon`, and `display_name`. It trims them, converts `lat` and `lon` to
+numbers, and accepts only finite coordinates within the valid ranges. Valid
+ranges are latitude `-90` through `90` and
 longitude `-180` through `180`. The provider result has the shape:
 
 ```json
@@ -130,6 +131,9 @@ not include actual credentials or contact addresses.
   address, collapsing consecutive whitespace, and lowercasing it. The
   trimmed address (without collapsing internal spaces or changing case) is
   sent to Nominatim. Null results and failures are not cached.
+- Candidate searches use the same cache key and may return the cached primary
+  result as a one-item candidate list. A cache miss parses all valid candidate
+  rows, skips malformed rows, and caches the first valid candidate.
 - The cache is in-memory, expires entries after the configured TTL, and evicts
   the oldest inserted entry when full (FIFO). It is per application process,
   lost on restart, and does not deduplicate simultaneous requests for the
@@ -164,7 +168,7 @@ sequenceDiagram
     alt cache hit
         Cache-->>Provider: cached coordinates
     else cache miss
-        Provider->>HTTP: GET /search with q, format=jsonv2, limit=1
+        Provider->>HTTP: GET /search with q, format=jsonv2, limit=5, countrycodes=ps
         HTTP->>Nominatim: rate-limited request with User-Agent and timeout
         Nominatim-->>HTTP: JSON result array
         HTTP-->>Provider: response or provider error

@@ -355,4 +355,42 @@ describe('Village Services module (e2e)', () => {
       status: VerificationStatus.VERIFIED,
     });
   });
+
+  it('allows ADMIN to delete PENDING and REJECTED village services only', async () => {
+    const pending = await insertService(
+      VerificationStatus.PENDING,
+      VillageServiceType.WATER,
+    );
+    await httpAs(app!, admin).delete(`${path()}/${pending}`).expect(204);
+    await request(app!.getHttpServer()).get(`${path()}/${pending}`).expect(404);
+
+    const rejected = await insertService(
+      VerificationStatus.REJECTED,
+      VillageServiceType.ELECTRICITY,
+    );
+    await httpAs(app!, admin).delete(`${path()}/${rejected}`).expect(204);
+    await request(app!.getHttpServer())
+      .get(`${path()}/${rejected}`)
+      .expect(404);
+
+    const verified = await insertService(
+      VerificationStatus.VERIFIED,
+      VillageServiceType.SEWAGE,
+    );
+    await httpAs(app!, admin).delete(`${path()}/${verified}`).expect(409);
+  });
+
+  it('restricts village service deletion to ADMIN and scopes it to the village', async () => {
+    const id = await insertService(
+      VerificationStatus.PENDING,
+      VillageServiceType.INTERNET,
+    );
+    await request(app!.getHttpServer()).delete(`${path()}/${id}`).expect(401);
+    for (const caller of [viewer, editor, verifier]) {
+      await httpAs(app!, caller).delete(`${path()}/${id}`).expect(403);
+    }
+    await httpAs(app!, admin)
+      .delete(`${path(fixtureIds.otherVillage)}/${id}`)
+      .expect(404);
+  });
 });

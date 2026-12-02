@@ -5,13 +5,13 @@ import { VillageModule } from '../village/village.module';
 import { Facility } from './facilities/entities/facility.entity';
 import { FacilitiesService } from './facilities/facilities.service';
 import { FacilitiesController } from './facilities/facilities.controller';
-import { VillageService } from './village-services/entities/village-service.entity';
+import { VillageUtility } from './village-services/entities/village-service.entity';
 import { VillageServicesService } from './village-services/village-services.service';
 import { VillageServicesController } from './village-services/village-services.controller';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Facility, VillageService]),
+    TypeOrmModule.forFeature([Facility, VillageUtility]),
     SourceModule,
     VillageModule,
   ],

@@ -203,11 +203,42 @@ describe('VillageService (writes)', () => {
         stored({ latitude: 32.2211, longitude: 35.2544 }),
       );
 
-      await service.update('v-1', { latitude: null, longitude: 35.3 });
+      await service.update('v-1', {
+        latitude: null,
+        longitude: null,
+      });
 
       expect(villages.save).toHaveBeenCalledWith(
-        expect.objectContaining({ latitude: null, longitude: 35.3 }),
+        expect.objectContaining({ latitude: null, longitude: null }),
       );
+    });
+
+    it('allows updating only latitude when longitude is retained', async () => {
+      villages.findOneBy.mockResolvedValue(
+        stored({ latitude: 32.2211, longitude: 35.2544 }),
+      );
+
+      await service.update('v-1', { latitude: 32.3 });
+
+      expect(villages.save).toHaveBeenCalledWith(
+        expect.objectContaining({ latitude: 32.3, longitude: 35.2544 }),
+      );
+    });
+
+    it('rejects clearing only one coordinate using effective merged state', async () => {
+      villages.findOneBy.mockResolvedValue(
+        stored({ latitude: 32.2211, longitude: 35.2544 }),
+      );
+
+      await expect(
+        service.update('v-1', { latitude: null }),
+      ).rejects.toMatchObject({
+        fieldErrors: expect.arrayContaining([
+          expect.objectContaining({ field: 'latitude' }),
+          expect.objectContaining({ field: 'longitude' }),
+        ]),
+      });
+      expect(villages.save).not.toHaveBeenCalled();
     });
 
     it('refuses to move a village while keeping its old municipality', async () => {

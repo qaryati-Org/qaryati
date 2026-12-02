@@ -9,7 +9,10 @@ modules do not call anything for this. The design is explained in
 
 Audited tables: `villages`, `village_names`, `sources`,
 `population_records`, `history_records`, `landmarks`, `cultural_traits`,
-`users`.
+`economic_activities`, `economic_statistics`, `users`.
+
+The Economy tables use the existing `audit_log_row()` function through
+triggers created by the Economy migration.
 
 Not audited: `refresh_tokens` (security tokens), `audit_logs` itself, and
 the `governorates` / `municipalities` reference data.

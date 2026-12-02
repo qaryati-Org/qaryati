@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
   UnauthorizedException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, QueryDeepPartialEntity, Repository } from 'typeorm';
@@ -56,8 +57,9 @@ export class EconomicStatisticService {
   async create(
     dto: CreateEconomicStatisticDto,
   ): Promise<EconomicStatisticResponseDto> {
-    await this.villages.ensureExists(dto.villageId);
+    await this.ensureVillageExists(dto.villageId);
     await this.sources.ensureExists(dto.sourceId);
+    this.assertReferenceYearNotInFuture(dto.referenceYear);
 
     const statistic = this.statistics.create({
       villageId: dto.villageId,
@@ -178,10 +180,13 @@ export class EconomicStatisticService {
         ? dto.periodNumber
         : statistic.periodNumber;
     this.assertPeriod(periodType, periodNumber);
+    this.assertReferenceYearNotInFuture(
+      dto.referenceYear ?? statistic.referenceYear,
+    );
 
     const patch: QueryDeepPartialEntity<EconomicStatistic> = {};
     if (dto.villageId !== undefined) {
-      await this.villages.ensureExists(dto.villageId);
+      await this.ensureVillageExists(dto.villageId);
       patch.villageId = dto.villageId;
     }
     if (dto.sourceId !== undefined) {
@@ -315,6 +320,28 @@ export class EconomicStatisticService {
       throw new NotFoundException(`Economic statistic ${id} not found`);
     }
     return statistic;
+  }
+
+  private async ensureVillageExists(villageId: string): Promise<void> {
+    try {
+      await this.villages.ensureExists(villageId);
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        throw new UnprocessableEntityException(error.message);
+      }
+      throw error;
+    }
+  }
+
+  private assertReferenceYearNotInFuture(year: number): void {
+    if (year > new Date().getFullYear()) {
+      throw new ValidationException([
+        {
+          field: 'referenceYear',
+          messages: ['referenceYear cannot be in the future'],
+        },
+      ]);
+    }
   }
 
   private assertPeriod(

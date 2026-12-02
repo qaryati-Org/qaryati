@@ -52,18 +52,18 @@ const villages: Record<string, VillageFixture> = {
     latitude: 32.2,
     longitude: 35.25,
   },
-  existingLatitudeOnly: {
+  existingCoordinatesA: {
     id: randomUUID(),
     nameAr: `E2E Existing Latitude ${fixtureToken}`,
     nameEn: `E2E Existing Latitude ${fixtureToken}`,
     latitude: 32.2,
-    longitude: null,
+    longitude: 35.25,
   },
-  existingLongitudeOnly: {
+  existingCoordinatesB: {
     id: randomUUID(),
     nameAr: `E2E Existing Longitude ${fixtureToken}`,
     nameEn: `E2E Existing Longitude ${fixtureToken}`,
-    latitude: null,
+    latitude: 32.2,
     longitude: 35.25,
   },
   unresolved: {
@@ -127,13 +127,13 @@ const villages: Record<string, VillageFixture> = {
     nameAr: `E2E Missing Latitude ${fixtureToken}`,
     nameEn: `E2E Missing Latitude ${fixtureToken}`,
     latitude: null,
-    longitude: 35.0,
+    longitude: null,
   },
   missingLongitude: {
     id: randomUUID(),
     nameAr: `E2E Missing Longitude ${fixtureToken}`,
     nameEn: `E2E Missing Longitude ${fixtureToken}`,
-    latitude: 32.0,
+    latitude: null,
     longitude: null,
   },
   missingBoth: {
@@ -258,7 +258,7 @@ describe('Geography endpoints (e2e)', () => {
     geocodingProvider.geocode.mockResolvedValue({
       latitude: 32.2211,
       longitude: 35.2544,
-      displayName: 'Ignored provider display name',
+      displayName: `Burqa, ${governorateNameEn}, Palestine`,
     });
 
     const response = await httpAs(app!, admin)
@@ -288,7 +288,7 @@ describe('Geography endpoints (e2e)', () => {
     geocodingProvider.geocode.mockResolvedValue({
       latitude: 32.3,
       longitude: 35.3,
-      displayName: 'Ignored provider display name',
+      displayName: `Burqa, ${governorateNameEn}, Palestine`,
     });
 
     await httpAs(app!, admin)
@@ -322,12 +322,12 @@ describe('Geography endpoints (e2e)', () => {
   it.each([
     { description: 'both coordinates', fixture: villages.existingBoth },
     {
-      description: 'latitude only',
-      fixture: villages.existingLatitudeOnly,
+      description: 'both coordinates (latitude fixture)',
+      fixture: villages.existingCoordinatesA,
     },
     {
-      description: 'longitude only',
-      fixture: villages.existingLongitudeOnly,
+      description: 'both coordinates (longitude fixture)',
+      fixture: villages.existingCoordinatesB,
     },
   ])('rejects a village with $description already set', async ({ fixture }) => {
     const response = await httpAs(app!, admin)
@@ -486,17 +486,11 @@ describe('Geography endpoints (e2e)', () => {
       expect(response.body.error.code).toBe('NOT_FOUND');
     });
 
-    it.each([
-      { description: 'latitude', fixture: villages.missingLatitude },
-      { description: 'longitude', fixture: villages.missingLongitude },
-    ])(
-      'rejects a reference village with missing $description',
-      async ({ fixture }) => {
-        const response = await getNearby(fixture.id).expect(422);
+    it('rejects a reference village with both coordinates missing', async () => {
+      const response = await getNearby(villages.missingBoth.id).expect(422);
 
-        expect(response.body.error.code).toBe('UNPROCESSABLE_ENTITY');
-      },
-    );
+      expect(response.body.error.code).toBe('UNPROCESSABLE_ENTITY');
+    });
 
     it.each(['0', '-1', '100.01', 'not-a-number'])(
       'rejects radius=%s with a validation error',

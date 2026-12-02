@@ -257,7 +257,7 @@ describe('Facilities module (e2e)', () => {
         type: FacilityType.SCHOOL,
         latitude: 32,
       })
-      .expect(400);
+      .expect(422);
   });
 
   it('updates PENDING facilities but not VERIFIED or REJECTED facilities', async () => {

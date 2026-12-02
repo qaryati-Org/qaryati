@@ -65,7 +65,8 @@ flowchart TB
     subgraph Yahya
         GEO[geocoding<br/>Nominatim provider]
         GEOG[geography<br/>geocode · nearby villages]
-        ECO[economy · facilities]:::planned
+        ECO[economy]
+        FAC[facilities<br/>one module: facilities · village services]
     end
 
     COMMON[[common<br/>errors · pagination · logging<br/>base entity · pg errors]]
@@ -81,13 +82,20 @@ flowchart TB
     AUD --> AUTH
     GEOG --> GEO
     GEOG --> VIL
+    FAC --> VIL
+    FAC --> SRC
 
     classDef planned stroke-dasharray: 5 5,color:#888
 ```
 
-Dashed boxes are planned modules that are not merged yet. Every module uses
-`common`. `auth` registers `JwtAuthGuard` and `RolesGuard` globally, so they
-apply to every route without other modules importing them.
+Every module uses `common`. `auth` registers `JwtAuthGuard` and `RolesGuard`
+globally, so they apply to every route without other modules importing them.
+
+The Facilities feature remains one NestJS module:
+[`FacilitiesModule`](../src/modules/facilities/facilities.module.ts). It contains
+two internal subdomains — Facilities and Village Services — and registers both
+controllers and services in the same module. Village Services is not a separate
+NestJS module.
 
 **Boundary rules** (checked in code review):
 
@@ -114,13 +122,13 @@ flowchart LR
     E["Entities<br/>constraint names match migrations"] -.-> R
 ```
 
-| Layer | Responsibility | Example |
-|---|---|---|
-| Controller | HTTP only: route, parameters, response code, Swagger docs, required roles | `village.controller.ts` |
-| Request DTO | Shape and validation of input; trimming and normalizing | `create-village.dto.ts` |
-| Service | Business rules, cross-module checks, mapping DB errors to HTTP errors | `village.service.ts` |
-| Repository / SQL | Data access. TypeORM for CRUD, native SQL where SQL is clearer or faster | `village-search.service.ts` |
-| Response DTO | What the client sees; built with a static `from()` so entities never leak | `village-response.dto.ts` |
+| Layer            | Responsibility                                                            | Example                     |
+| ---------------- | ------------------------------------------------------------------------- | --------------------------- |
+| Controller       | HTTP only: route, parameters, response code, Swagger docs, required roles | `village.controller.ts`     |
+| Request DTO      | Shape and validation of input; trimming and normalizing                   | `create-village.dto.ts`     |
+| Service          | Business rules, cross-module checks, mapping DB errors to HTTP errors     | `village.service.ts`        |
+| Repository / SQL | Data access. TypeORM for CRUD, native SQL where SQL is clearer or faster  | `village-search.service.ts` |
+| Response DTO     | What the client sees; built with a static `from()` so entities never leak | `village-response.dto.ts`   |
 
 Database rules (unique names, valid years, foreign keys) are enforced **in
 PostgreSQL as constraints**, not only in code. The service turns constraint
@@ -179,21 +187,21 @@ sequenceDiagram
 
 ## 5. Cross-cutting decisions
 
-| Concern | Decision | Where |
-|---|---|---|
-| API versioning | URI versioning, everything under `/api/v1` | [setup-app.ts](../src/setup-app.ts) |
-| Pagination | `page`, `limit` (max 100), `sort`, `order`, returns `{ data, meta }` | [common/pagination](../src/common/pagination) |
-| Status codes | `404` unknown resource in the URL · `422` unknown id in the body · `409` conflict with existing data | services |
-| Data provenance | Population, history, landmark and cultural trait records require a `sourceId`; sources are a shared module | `source` module |
-| Conflicting data | A different value from another source becomes a **new record**, never an overwrite. Records are `PENDING → VERIFIED / REJECTED`, with the reviewer and the date. Public lists show `VERIFIED` records by default. Only `PENDING` records can be edited, and a verified record cannot be deleted | [verification](../src/modules/source/verification) |
-| Authentication | JWT access token (15 min) + rotated, single-use refresh token (7 days, stored hashed); argon2id passwords; login and register rate limited per IP | `auth` module, [ADR-002](adr/002-auth-and-token-strategy.md), [auth.md](auth.md) |
-| Audit log | Database triggers record every insert, update and delete of village data and users (before, after, changed columns); the API passes the caller and correlation id to PostgreSQL before each write. `GET /audit-logs` for admins | `audit` module, [ADR-005](adr/005-audit-log-with-database-triggers.md), [audit.md](audit.md) |
-| Authorization | Roles `ADMIN`, `EDITOR`, `VERIFIER`, `VIEWER`. Endpoints declare `@Roles(...)`; global guards return `401` without a token and `403` for a role that is not listed. Reviewers are taken from the token | `auth` module |
-| Native SQL | Used where a query is clearer or faster in SQL: village search (ranking across three name columns), population history (window function `LAG`), nearby villages (haversine distance in SQL) | `village-search.service.ts`, `population.service.ts`, `geography.service.ts` |
-| Search performance | GIN trigram indexes on normalized names; p95 470 ms → 22 ms under load | [performance/search.md](performance/search.md) |
-| Write performance | Existence checks use one indexed query instead of loading the village with joins; about 9% more throughput and p95 170 ms → 147 ms with 50 editors | [performance/write.md](performance/write.md) |
-| External API | Provider interface + Nominatim adapter; timeout, retry with backoff, `Retry-After`, 1 request/second, in-memory cache | `geocoding` module, [ADR-004](adr/004-geocoding-caching-strategy.md) |
-| Arabic text | Search folds letter variants (أ/إ/آ/ا, ة/ه, ى/ي) and Latin case, in SQL so it can be indexed | `village-search.service.ts` |
+| Concern            | Decision                                                                                                                                                                                                                                                                                        | Where                                                                                        |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| API versioning     | URI versioning, everything under `/api/v1`                                                                                                                                                                                                                                                      | [setup-app.ts](../src/setup-app.ts)                                                          |
+| Pagination         | `page`, `limit` (max 100), `sort`, `order`, returns `{ data, meta }`                                                                                                                                                                                                                            | [common/pagination](../src/common/pagination)                                                |
+| Status codes       | `404` unknown resource in the URL · `422` unknown id in the body · `409` conflict with existing data                                                                                                                                                                                            | services                                                                                     |
+| Data provenance    | Population, history, landmark and cultural trait records require a `sourceId`; sources are a shared module                                                                                                                                                                                      | `source` module                                                                              |
+| Conflicting data   | A different value from another source becomes a **new record**, never an overwrite. Records are `PENDING → VERIFIED / REJECTED`, with the reviewer and the date. Public lists show `VERIFIED` records by default. Only `PENDING` records can be edited, and a verified record cannot be deleted | [verification](../src/modules/source/verification)                                           |
+| Authentication     | JWT access token (15 min) + rotated, single-use refresh token (7 days, stored hashed); argon2id passwords; login and register rate limited per IP                                                                                                                                               | `auth` module, [ADR-002](adr/002-auth-and-token-strategy.md), [auth.md](auth.md)             |
+| Audit log          | Database triggers record every insert, update and delete of village data and users (before, after, changed columns); the API passes the caller and correlation id to PostgreSQL before each write. `GET /audit-logs` for admins                                                                 | `audit` module, [ADR-005](adr/005-audit-log-with-database-triggers.md), [audit.md](audit.md) |
+| Authorization      | Roles `ADMIN`, `EDITOR`, `VERIFIER`, `VIEWER`. Endpoints declare `@Roles(...)`; global guards return `401` without a token and `403` for a role that is not listed. Reviewers are taken from the token                                                                                          | `auth` module                                                                                |
+| Native SQL         | Used where a query is clearer or faster in SQL: village search (ranking across three name columns), population history (window function `LAG`), nearby villages (haversine distance in SQL)                                                                                                     | `village-search.service.ts`, `population.service.ts`, `geography.service.ts`                 |
+| Search performance | GIN trigram indexes on normalized names; p95 470 ms → 22 ms under load                                                                                                                                                                                                                          | [performance/search.md](performance/search.md)                                               |
+| Write performance  | Existence checks use one indexed query instead of loading the village with joins; about 9% more throughput and p95 170 ms → 147 ms with 50 editors                                                                                                                                              | [performance/write.md](performance/write.md)                                                 |
+| External API       | Provider interface + Nominatim adapter; timeout, retry with backoff, `Retry-After`, 1 request/second, in-memory cache                                                                                                                                                                           | `geocoding` module, [ADR-004](adr/004-geocoding-caching-strategy.md)                         |
+| Arabic text        | Search folds letter variants (أ/إ/آ/ا, ة/ه, ى/ي) and Latin case, in SQL so it can be indexed                                                                                                                                                                                                    | `village-search.service.ts`                                                                  |
 
 ## 6. Quality and delivery
 

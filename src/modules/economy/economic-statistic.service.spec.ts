@@ -194,7 +194,7 @@ describe('EconomicStatisticService', () => {
       );
 
       await expect(service.create(createDto())).rejects.toBeInstanceOf(
-        NotFoundException,
+        UnprocessableEntityException,
       );
       expect(sources.ensureExists).not.toHaveBeenCalled();
       expect(repository.save).not.toHaveBeenCalled();
@@ -206,6 +206,52 @@ describe('EconomicStatisticService', () => {
       await expect(service.create(createDto())).rejects.toBeInstanceOf(
         UnprocessableEntityException,
       );
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('does not convert unrelated village lookup errors', async () => {
+      const error = new Error('Village lookup failed');
+      villages.ensureExists.mockRejectedValueOnce(error);
+
+      await expect(service.create(createDto())).rejects.toBe(error);
+      expect(repository.save).not.toHaveBeenCalled();
+    });
+
+    it('accepts current and past reference years', async () => {
+      const currentYear = new Date().getFullYear();
+      const pastYear = Math.max(1, currentYear - 1);
+
+      for (const referenceYear of [currentYear, pastYear]) {
+        await expect(
+          service.create(createDto({ referenceYear })),
+        ).resolves.toMatchObject({ referenceYear });
+
+        repository.findOneBy
+          .mockResolvedValueOnce(statistic())
+          .mockResolvedValueOnce(statistic({ referenceYear }));
+        await expect(
+          service.update(STATISTIC_ID, updateDto({ referenceYear })),
+        ).resolves.toMatchObject({ referenceYear });
+      }
+    });
+
+    it.each([
+      ['next year', () => new Date().getFullYear() + 1],
+      [
+        'a much later year',
+        () => Math.max(2099, new Date().getFullYear() + 100),
+      ],
+    ])('rejects %s reference years on create', async (_label, year) => {
+      await expect(
+        service.create(createDto({ referenceYear: year() })),
+      ).rejects.toMatchObject({
+        fieldErrors: [
+          {
+            field: 'referenceYear',
+            messages: ['referenceYear cannot be in the future'],
+          },
+        ],
+      });
       expect(repository.save).not.toHaveBeenCalled();
     });
 
@@ -482,6 +528,47 @@ describe('EconomicStatisticService', () => {
   });
 
   describe('update', () => {
+    it('rejects a future reference year without updating the repository', async () => {
+      repository.findOneBy.mockResolvedValueOnce(statistic());
+      await expect(
+        service.update(
+          STATISTIC_ID,
+          updateDto({ referenceYear: new Date().getFullYear() + 1 }),
+        ),
+      ).rejects.toBeInstanceOf(ValidationException);
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
+    it('accepts an omitted reference year when the stored year is current or past', async () => {
+      const currentYear = new Date().getFullYear();
+      const storedYears = [currentYear, Math.max(1, currentYear - 1)];
+
+      for (const referenceYear of storedYears) {
+        repository.findOneBy
+          .mockResolvedValueOnce(statistic({ referenceYear }))
+          .mockResolvedValueOnce(statistic({ referenceYear }));
+        await expect(
+          service.update(STATISTIC_ID, updateDto({ unit: 'workers' })),
+        ).resolves.toMatchObject({ referenceYear });
+      }
+      expect(repository.update).toHaveBeenCalledTimes(storedYears.length);
+    });
+
+    it('converts only a missing body village reference to 422', async () => {
+      repository.findOneBy.mockResolvedValueOnce(statistic());
+      villages.ensureExists.mockRejectedValueOnce(
+        new NotFoundException('Village does not exist'),
+      );
+
+      await expect(
+        service.update(
+          STATISTIC_ID,
+          updateDto({ villageId: OTHER_VILLAGE_ID }),
+        ),
+      ).rejects.toBeInstanceOf(UnprocessableEntityException);
+      expect(repository.update).not.toHaveBeenCalled();
+    });
+
     it('updates only supplied fields and preserves the decimal string', async () => {
       const updated = statistic({ value: '0.0100' });
       repository.findOneBy

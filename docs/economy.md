@@ -189,13 +189,15 @@ See [Audit logging](audit.md) for the audit record format and request context.
 
 ### Economic Statistics
 
-- `value` is accepted as a decimal **string**, matching
+- `value` must be sent as a JSON decimal **string**, not a JSON number,
+  matching
   `^-?\d{1,14}(?:\.\d{1,4})?$`: up to 14 integer digits and up to four
-  fractional digits, optionally negative. Neither DTO nor service converts
-  it to a JavaScript `number`. The entity and response DTO retain the string
-  representation used for PostgreSQL `NUMERIC(18,4)`.
-- `referenceYear` must be an integer from 1 through 2100. This is validated in
-  the DTO and enforced again by the database check constraint.
+  fractional digits, optionally negative. Sending a floating-point JSON
+  number is invalid. Neither DTO nor service converts the string to a
+  JavaScript `number`, preserving exact precision for PostgreSQL `NUMERIC(18,4)`.
+- `referenceYear` must be an integer from 1 through the current calendar year.
+  The DTO also retains its 2100 upper bound, and the database check constraint
+  enforces the static range from 1 through 2100.
 - `periodType` is `ANNUAL`, `QUARTERLY`, or `MONTHLY`:
   - `ANNUAL`: `periodNumber` must be omitted or `null` at creation and is
     stored as `null`.
@@ -357,7 +359,10 @@ The create DTO requires `villageId`, `sourceId`, `indicator`, `value`, `unit`,
 `referenceYear`, and `periodType`. `description` is optional and nullable.
 `periodNumber` may be omitted or null only for annual data. The update DTO
 accepts partial fields and checks the merged period state in the service.
-Verify and reject note rules are the same as for activities.
+For both DTOs, `value` must be a JSON string containing a decimal; a JSON
+number is invalid. Keeping the quoted string preserves all decimal digits
+through PostgreSQL `NUMERIC(18,4)` without floating-point conversion. Verify
+and reject note rules are the same as for activities.
 
 Example create request (the decimal is intentionally a JSON string):
 
@@ -372,7 +377,7 @@ Content-Type: application/json
   "villageId": "00000000-0000-4000-8000-000000000001",
   "sourceId": "00000000-0000-4000-8000-000000000002",
   "indicator": "employment",
-  "value": "12345678901234.1200",
+  "value": "12500.5",
   "unit": "people",
   "referenceYear": 2025,
   "periodType": "QUARTERLY",
@@ -380,6 +385,9 @@ Content-Type: application/json
   "description": "Employment data"
 }
 ```
+
+For example, `"value": 12500.5` (without JSON quotes) is invalid. Send the
+decimal as `"value": "12500.5"` so exact decimal precision is preserved.
 
 Example response:
 
@@ -416,10 +424,10 @@ period number:
 
 ### Shared endpoint errors and response shape
 
-Path IDs are parsed as UUIDs; malformed IDs produce `400 Bad Request`. Missing
-resource IDs produce `404 Not Found`. Request validation errors produce
-`400 Bad Request`. The global exception filter returns the project's standard
-error envelope; for example:
+Path IDs are parsed as UUIDs; malformed IDs produce `400 Bad Request`, and a
+valid path UUID for a missing Economy resource produces `404 Not Found`.
+Request validation errors produce `400 Bad Request`. The global exception
+filter returns the project's standard error envelope; for example:
 
 ```json
 {
@@ -450,13 +458,15 @@ are returned as a generic 500 response without internal details.
 | `400 Bad Request`          | Invalid path UUID or DTO/query validation failure, including invalid statistic period data.                                                                           |
 | `401 Unauthorized`         | Missing authentication for unverified data or a role-protected operation; also a malformed, invalid, or expired bearer token.                                         |
 | `403 Forbidden`            | Authenticated user has a role not allowed for an operation or for reading an unverified record.                                                                       |
-| `404 Not Found`            | Requested Economy record does not exist; a referenced village does not exist.                                                                                         |
+| `404 Not Found`            | Economy resource requested by its path ID does not exist.                                                                                                             |
 | `409 Conflict`             | Disallowed review transition, verified identity collision, update/delete/review race, attempt to update a non-pending record, or attempt to delete a verified record. |
-| `422 Unprocessable Entity` | Referenced source does not exist.                                                                                                                                     |
+| `422 Unprocessable Entity` | Body `villageId` or `sourceId` reference does not exist.                                                                                                              |
 
-The Source module validates a body `sourceId` as a reference and reports an
-unknown source as 422. The Village module reports an unknown body `villageId`
-as 404. PostgreSQL foreign keys still protect the relationships.
+Malformed path UUIDs return 400, while a well-formed path UUID for a missing
+Economy resource returns 404. Missing body `villageId` and `sourceId`
+references both return 422: Economy translates the Village service's missing
+reference exception, and Source validates its reference directly. PostgreSQL
+foreign keys still protect the relationships.
 
 ## F. Authentication and authorization
 
@@ -525,9 +535,10 @@ The API uses the global validation pipe and exception filter configured in
 field-oriented `details` array; other HTTP exceptions are mapped to the common
 error envelope. The Economy services use these exceptions:
 
-- `NotFoundException` for a missing activity/statistic and for a missing
-  village reference.
-- `UnprocessableEntityException` for a missing source reference.
+- `NotFoundException` for a missing activity/statistic requested by its path
+  ID.
+- `UnprocessableEntityException` for a missing body `villageId` or `sourceId`
+  reference.
 - `UnauthorizedException` when a caller without an authenticated user tries
   to read a non-verified record.
 - `ForbiddenException` when an authenticated user's role cannot read an
@@ -591,10 +602,14 @@ Economy tests live alongside the module source:
 | [`economic-statistic.controller.spec.ts`](../src/modules/economy/economic-statistic.controller.spec.ts) | Delegation, argument/user forwarding, reviewer identity, and HTTP response metadata using mocked services.                                                                                                |
 | [`dto/economic-activity.dto.spec.ts`](../src/modules/economy/dto/economic-activity.dto.spec.ts)         | Activity DTO required/optional fields, UUID/category/name validation, query filters, and review-note rules.                                                                                               |
 | [`dto/economic-statistic.dto.spec.ts`](../src/modules/economy/dto/economic-statistic.dto.spec.ts)       | Decimal strings, year and period rules, partial period updates, query validation, length/enum/UUID checks, and review-note rules.                                                                         |
+| [`economic-activities.e2e-spec.ts`](../test/economic-activities.e2e-spec.ts)                            | HTTP create/default visibility, role-gated unverified access, review transitions/metadata, normalized identity conflicts, body references, and path ID errors.                                            |
+| [`economic-statistics.e2e-spec.ts`](../test/economic-statistics.e2e-spec.ts)                            | HTTP decimal precision, visibility/access, review transitions, identity conflicts, period create/update validation, future years, body references, and path ID errors.                                    |
 
 The controller tests use service mocks; the DTO tests use `class-validator`;
 the service tests mock repositories and external module services. These are
-unit tests and do not require a live PostgreSQL server.
+unit tests and do not require a live PostgreSQL server. The E2E tests use the
+shared application fixture and require a PostgreSQL database with the existing
+schema.
 
 Run the Economy tests:
 

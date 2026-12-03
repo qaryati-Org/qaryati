@@ -31,7 +31,7 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../auth';
-import { CurrentUser, Role, Roles } from '../auth';
+import { apiErrorExample, CurrentUser, Role, Roles } from '../auth';
 import { CreateLandmarkDto } from './dto/create-landmark.dto';
 import { LandmarkQueryDto } from './dto/landmark-query.dto';
 import { LandmarkResponseDto } from './dto/landmark-response.dto';
@@ -39,6 +39,61 @@ import { RejectLandmarkDto } from './dto/reject-landmark.dto';
 import { UpdateLandmarkDto } from './dto/update-landmark.dto';
 import { VerifyLandmarkDto } from './dto/verify-landmark.dto';
 import { LandmarkService } from './landmark.service';
+
+const VILLAGE_ID = 'dcb3e6f5-5918-4f90-a821-452873eb79ff';
+const UNKNOWN_ID = '00000000-0000-4000-8000-000000000001';
+const VILLAGE_PATH = `/api/v1/villages/${VILLAGE_ID}`;
+const LANDMARKS_PATH = `${VILLAGE_PATH}/landmarks`;
+const LANDMARK_PATH = `${LANDMARKS_PATH}/${UNKNOWN_ID}`;
+const validationError = (path: string, description: string) =>
+  apiErrorExample(
+    description,
+    path,
+    'VALIDATION_ERROR',
+    'Request validation failed',
+  );
+const invalidIdError = (path: string) =>
+  apiErrorExample(
+    'Invalid village or landmark ID',
+    path,
+    'BAD_REQUEST',
+    'Validation failed (uuid is expected)',
+  );
+const villageNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Village not found',
+    path,
+    'NOT_FOUND',
+    `Village ${UNKNOWN_ID} not found`,
+  );
+const landmarkNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Landmark not found',
+    path,
+    'NOT_FOUND',
+    `Landmark ${UNKNOWN_ID} not found for village ${VILLAGE_ID}`,
+  );
+const sourceNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Source not found',
+    path,
+    'UNPROCESSABLE_ENTITY',
+    `Source ${UNKNOWN_ID} does not exist`,
+  );
+const unauthorizedError = (path: string) =>
+  apiErrorExample(
+    'Authentication required for PENDING or REJECTED landmarks',
+    path,
+    'UNAUTHORIZED',
+    'Authentication required',
+  );
+const forbiddenViewError = (path: string) =>
+  apiErrorExample(
+    'VIEWER role cannot view PENDING or REJECTED landmarks',
+    path,
+    'FORBIDDEN',
+    'Your role is not allowed to view unverified landmarks',
+  );
 
 @ApiTags('landmarks')
 @Controller('villages/:villageId/landmarks')
@@ -82,16 +137,14 @@ export class LandmarkController {
       },
     },
   })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or query parameters',
-  })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for PENDING or REJECTED landmarks',
-  })
-  @ApiForbiddenResponse({
-    description: 'VIEWER role cannot view PENDING or REJECTED landmarks',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
+  @ApiBadRequestResponse(
+    validationError(`${LANDMARKS_PATH}?page=0`, 'Invalid query parameters'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(LANDMARKS_PATH))
+  @ApiForbiddenResponse(forbiddenViewError(LANDMARKS_PATH))
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/landmarks`),
+  )
   list(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Query() query: LandmarkQueryDto,
@@ -105,10 +158,8 @@ export class LandmarkController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Landmark UUID' })
   @ApiOkResponse({ type: LandmarkResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid village or record ID' })
-  @ApiNotFoundResponse({
-    description: 'Village or verified landmark not found',
-  })
+  @ApiBadRequestResponse(invalidIdError(`${LANDMARKS_PATH}/abc`))
+  @ApiNotFoundResponse(landmarkNotFoundError(LANDMARK_PATH))
   findOne(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -124,9 +175,13 @@ export class LandmarkController {
   })
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiCreatedResponse({ type: LandmarkResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid village ID or landmark data' })
-  @ApiNotFoundResponse({ description: 'Village not found' })
-  @ApiUnprocessableEntityResponse({ description: 'Source not found' })
+  @ApiBadRequestResponse(
+    validationError(LANDMARKS_PATH, 'Invalid landmark data'),
+  )
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/landmarks`),
+  )
+  @ApiUnprocessableEntityResponse(sourceNotFoundError(LANDMARKS_PATH))
   create(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Body() dto: CreateLandmarkDto,
@@ -143,10 +198,19 @@ export class LandmarkController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Landmark UUID' })
   @ApiOkResponse({ type: LandmarkResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or landmark data' })
-  @ApiNotFoundResponse({ description: 'Village or landmark not found' })
-  @ApiConflictResponse({ description: 'Only PENDING landmarks can be edited' })
-  @ApiUnprocessableEntityResponse({ description: 'Source not found' })
+  @ApiBadRequestResponse(
+    validationError(LANDMARK_PATH, 'Invalid landmark data'),
+  )
+  @ApiNotFoundResponse(landmarkNotFoundError(LANDMARK_PATH))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Only PENDING landmarks can be edited',
+      LANDMARK_PATH,
+      'CONFLICT',
+      'Only PENDING landmarks can be updated',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(sourceNotFoundError(LANDMARK_PATH))
   update(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -162,9 +226,16 @@ export class LandmarkController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Landmark UUID' })
   @ApiNoContentResponse({ description: 'Landmark deleted' })
-  @ApiBadRequestResponse({ description: 'Invalid village or landmark ID' })
-  @ApiNotFoundResponse({ description: 'Village or landmark not found' })
-  @ApiConflictResponse({ description: 'VERIFIED landmarks cannot be deleted' })
+  @ApiBadRequestResponse(invalidIdError(`${LANDMARKS_PATH}/abc`))
+  @ApiNotFoundResponse(landmarkNotFoundError(LANDMARK_PATH))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'VERIFIED landmarks cannot be deleted',
+      LANDMARK_PATH,
+      'CONFLICT',
+      'VERIFIED landmarks cannot be deleted',
+    ),
+  )
   remove(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -183,15 +254,27 @@ export class LandmarkController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Landmark UUID' })
   @ApiOkResponse({ type: LandmarkResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or review note' })
-  @ApiUnauthorizedResponse({
-    description: 'Missing or invalid access token',
-  })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({ description: 'Landmark not found' })
-  @ApiConflictResponse({
-    description: 'The landmark cannot transition to VERIFIED',
-  })
+  @ApiBadRequestResponse(
+    validationError(`${LANDMARK_PATH}/verify`, 'Invalid review note'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(`${LANDMARK_PATH}/verify`))
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Reviewer role is not permitted',
+      `${LANDMARK_PATH}/verify`,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiNotFoundResponse(landmarkNotFoundError(`${LANDMARK_PATH}/verify`))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The landmark cannot transition to VERIFIED',
+      `${LANDMARK_PATH}/verify`,
+      'CONFLICT',
+      'A REJECTED record cannot become VERIFIED',
+    ),
+  )
   verify(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -217,15 +300,27 @@ export class LandmarkController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Landmark UUID' })
   @ApiOkResponse({ type: LandmarkResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or rejection note' })
-  @ApiUnauthorizedResponse({
-    description: 'Missing or invalid access token',
-  })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({ description: 'Landmark not found' })
-  @ApiConflictResponse({
-    description: 'The landmark cannot transition to REJECTED',
-  })
+  @ApiBadRequestResponse(
+    validationError(`${LANDMARK_PATH}/reject`, 'Invalid rejection note'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(`${LANDMARK_PATH}/reject`))
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Reviewer role is not permitted',
+      `${LANDMARK_PATH}/reject`,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiNotFoundResponse(landmarkNotFoundError(`${LANDMARK_PATH}/reject`))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The landmark cannot transition to REJECTED',
+      `${LANDMARK_PATH}/reject`,
+      'CONFLICT',
+      'A REJECTED record cannot become REJECTED',
+    ),
+  )
   reject(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,

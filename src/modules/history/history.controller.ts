@@ -31,7 +31,7 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../auth';
-import { CurrentUser, Role, Roles } from '../auth';
+import { apiErrorExample, CurrentUser, Role, Roles } from '../auth';
 import { CreateHistoryRecordDto } from './dto/create-history-record.dto';
 import { HistoryRecordQueryDto } from './dto/history-record-query.dto';
 import { HistoryRecordResponseDto } from './dto/history-record-response.dto';
@@ -39,6 +39,61 @@ import { RejectHistoryRecordDto } from './dto/reject-history-record.dto';
 import { UpdateHistoryRecordDto } from './dto/update-history-record.dto';
 import { VerifyHistoryRecordDto } from './dto/verify-history-record.dto';
 import { HistoryService } from './history.service';
+
+const VILLAGE_ID = 'dcb3e6f5-5918-4f90-a821-452873eb79ff';
+const UNKNOWN_ID = '00000000-0000-4000-8000-000000000001';
+const VILLAGE_PATH = `/api/v1/villages/${VILLAGE_ID}`;
+const HISTORY_PATH = `${VILLAGE_PATH}/history`;
+const RECORD_PATH = `${HISTORY_PATH}/${UNKNOWN_ID}`;
+const validationError = (path: string, description: string) =>
+  apiErrorExample(
+    description,
+    path,
+    'VALIDATION_ERROR',
+    'Request validation failed',
+  );
+const invalidIdError = (path: string) =>
+  apiErrorExample(
+    'Invalid village or history record ID',
+    path,
+    'BAD_REQUEST',
+    'Validation failed (uuid is expected)',
+  );
+const villageNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Village not found',
+    path,
+    'NOT_FOUND',
+    `Village ${UNKNOWN_ID} not found`,
+  );
+const recordNotFoundError = (path: string) =>
+  apiErrorExample(
+    'History record not found',
+    path,
+    'NOT_FOUND',
+    `History record ${UNKNOWN_ID} not found for village ${VILLAGE_ID}`,
+  );
+const sourceNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Source not found',
+    path,
+    'UNPROCESSABLE_ENTITY',
+    `Source ${UNKNOWN_ID} does not exist`,
+  );
+const unauthorizedError = (path: string) =>
+  apiErrorExample(
+    'Authentication required for PENDING or REJECTED records',
+    path,
+    'UNAUTHORIZED',
+    'Authentication required',
+  );
+const forbiddenError = (path: string) =>
+  apiErrorExample(
+    'VIEWER role cannot view PENDING or REJECTED records',
+    path,
+    'FORBIDDEN',
+    'Your role is not allowed to view unverified history records',
+  );
 
 @ApiTags('history')
 @Controller('villages/:villageId/history')
@@ -82,16 +137,14 @@ export class HistoryController {
       },
     },
   })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or query parameters',
-  })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for PENDING or REJECTED records',
-  })
-  @ApiForbiddenResponse({
-    description: 'VIEWER role cannot view PENDING or REJECTED records',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
+  @ApiBadRequestResponse(
+    validationError(`${HISTORY_PATH}?page=0`, 'Invalid query parameters'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(HISTORY_PATH))
+  @ApiForbiddenResponse(forbiddenError(HISTORY_PATH))
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/history`),
+  )
   list(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Query() query: HistoryRecordQueryDto,
@@ -105,10 +158,8 @@ export class HistoryController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'History record UUID' })
   @ApiOkResponse({ type: HistoryRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid village or record ID' })
-  @ApiNotFoundResponse({
-    description: 'Village or verified history record not found',
-  })
+  @ApiBadRequestResponse(invalidIdError(`${HISTORY_PATH}/abc`))
+  @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
   findOne(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -121,12 +172,19 @@ export class HistoryController {
   @ApiOperation({ summary: 'Create a history record' })
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiCreatedResponse({ type: HistoryRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid village ID or history data' })
-  @ApiNotFoundResponse({ description: 'Village not found' })
-  @ApiConflictResponse({
-    description: 'An overview already exists for this village',
-  })
-  @ApiUnprocessableEntityResponse({ description: 'Source not found' })
+  @ApiBadRequestResponse(validationError(HISTORY_PATH, 'Invalid history data'))
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/history`),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'An overview already exists for this village',
+      HISTORY_PATH,
+      'CONFLICT',
+      'A history overview already exists for this village',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(sourceNotFoundError(HISTORY_PATH))
   create(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Body() dto: CreateHistoryRecordDto,
@@ -143,10 +201,17 @@ export class HistoryController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'History record UUID' })
   @ApiOkResponse({ type: HistoryRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or history data' })
-  @ApiNotFoundResponse({ description: 'Village or history record not found' })
-  @ApiConflictResponse({ description: 'History record cannot be edited' })
-  @ApiUnprocessableEntityResponse({ description: 'Source not found' })
+  @ApiBadRequestResponse(validationError(RECORD_PATH, 'Invalid history data'))
+  @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'History record cannot be edited',
+      RECORD_PATH,
+      'CONFLICT',
+      'Only PENDING history records can be updated',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(sourceNotFoundError(RECORD_PATH))
   update(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -162,9 +227,16 @@ export class HistoryController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'History record UUID' })
   @ApiNoContentResponse({ description: 'History record deleted' })
-  @ApiBadRequestResponse({ description: 'Invalid village or record ID' })
-  @ApiNotFoundResponse({ description: 'Village or history record not found' })
-  @ApiConflictResponse({ description: 'VERIFIED records cannot be deleted' })
+  @ApiBadRequestResponse(invalidIdError(`${HISTORY_PATH}/abc`))
+  @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'VERIFIED records cannot be deleted',
+      RECORD_PATH,
+      'CONFLICT',
+      'VERIFIED history records cannot be deleted',
+    ),
+  )
   remove(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -183,15 +255,27 @@ export class HistoryController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'History record UUID' })
   @ApiOkResponse({ type: HistoryRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or review note' })
-  @ApiUnauthorizedResponse({
-    description: 'Missing or invalid access token',
-  })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({ description: 'History record not found' })
-  @ApiConflictResponse({
-    description: 'The record cannot transition to VERIFIED',
-  })
+  @ApiBadRequestResponse(
+    validationError(`${RECORD_PATH}/verify`, 'Invalid review note'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(`${RECORD_PATH}/verify`))
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Reviewer role is not permitted',
+      `${RECORD_PATH}/verify`,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiNotFoundResponse(recordNotFoundError(`${RECORD_PATH}/verify`))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The record cannot transition to VERIFIED',
+      `${RECORD_PATH}/verify`,
+      'CONFLICT',
+      'A REJECTED record cannot become VERIFIED',
+    ),
+  )
   verify(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -217,15 +301,27 @@ export class HistoryController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'History record UUID' })
   @ApiOkResponse({ type: HistoryRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or rejection note' })
-  @ApiUnauthorizedResponse({
-    description: 'Missing or invalid access token',
-  })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({ description: 'History record not found' })
-  @ApiConflictResponse({
-    description: 'The record cannot transition to REJECTED',
-  })
+  @ApiBadRequestResponse(
+    validationError(`${RECORD_PATH}/reject`, 'Invalid rejection note'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(`${RECORD_PATH}/reject`))
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Reviewer role is not permitted',
+      `${RECORD_PATH}/reject`,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiNotFoundResponse(recordNotFoundError(`${RECORD_PATH}/reject`))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The record cannot transition to REJECTED',
+      `${RECORD_PATH}/reject`,
+      'CONFLICT',
+      'A REJECTED record cannot become REJECTED',
+    ),
+  )
   reject(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,

@@ -173,6 +173,7 @@ describe('NominatimGeocodingProvider', () => {
 
     expect(url.searchParams.get('q')).toBe('Nablus, Palestine');
     expect(url.searchParams.get('format')).toBe('jsonv2');
+    expect(url.searchParams.get('addressdetails')).toBe('1');
     expect(url.searchParams.get('limit')).toBe('5');
     expect(url.searchParams.get('countrycodes')).toBe('ps');
 
@@ -182,6 +183,15 @@ describe('NominatimGeocodingProvider', () => {
       },
       timeoutMs: 3000,
     });
+  });
+
+  it('requests address details when searching geocoding candidates', async () => {
+    httpGetMock.mockResolvedValue(createResponse(mockApiResponse));
+
+    await provider.geocodeCandidates('Nablus, Palestine');
+
+    const [url] = httpGetMock.mock.calls[0];
+    expect(url.searchParams.get('addressdetails')).toBe('1');
   });
 
   it('uses the configured base URL, User-Agent, and timeout', async () => {

@@ -63,6 +63,7 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
 
     url.searchParams.set('q', normalizedAddress);
     url.searchParams.set('format', 'jsonv2');
+    url.searchParams.set('addressdetails', '1');
     url.searchParams.set('limit', '5');
     url.searchParams.set('countrycodes', 'ps');
 
@@ -122,6 +123,7 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
     const url = new URL('/search', geocodingConfig.baseUrl);
     url.searchParams.set('q', normalizedAddress);
     url.searchParams.set('format', 'jsonv2');
+    url.searchParams.set('addressdetails', '1');
     url.searchParams.set('limit', '5');
     url.searchParams.set('countrycodes', 'ps');
 

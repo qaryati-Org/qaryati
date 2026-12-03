@@ -203,6 +203,22 @@ export class PopulationController {
   @ApiNotFoundResponse(
     villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/population-records`),
   )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      RECORDS_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      RECORDS_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiConflictResponse(
     apiErrorExample(
       'Duplicate population figure',
@@ -231,6 +247,22 @@ export class PopulationController {
   @ApiBadRequestResponse(
     validationError(RECORD_PATH, 'Invalid population data'),
   )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      RECORD_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      RECORD_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
   @ApiConflictResponse(
     apiErrorExample(
@@ -257,6 +289,22 @@ export class PopulationController {
   @ApiParam({ name: 'id', type: String, description: 'Population record UUID' })
   @ApiNoContentResponse({ description: 'Population record deleted' })
   @ApiBadRequestResponse(invalidIdError(`${RECORDS_PATH}/abc`))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      RECORD_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'ADMIN role required',
+      RECORD_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
   @ApiConflictResponse(
     apiErrorExample(

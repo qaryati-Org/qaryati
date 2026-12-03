@@ -15,11 +15,13 @@ import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import { apiErrorExample, Role, Roles } from '../auth';
@@ -55,7 +57,7 @@ const sourceNotFoundError = (path: string) =>
     `Source ${EXAMPLE_SOURCE_ID} not found`,
   );
 
-// Write endpoints declare their roles with @Roles. The global RolesGuard allows every request until JWT login exists, and enforces these roles afterwards without any change here.
+// Write endpoints declare permitted roles with @Roles; the global auth guards enforce them.
 @ApiTags('sources')
 @Controller('sources')
 export class SourceController {
@@ -89,6 +91,22 @@ export class SourceController {
   @ApiOperation({ summary: 'Create a source' })
   @ApiCreatedResponse({ type: SourceResponseDto })
   @ApiBadRequestResponse(validationError(SOURCES))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      SOURCES,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      SOURCES,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   create(@Body() dto: CreateSourceDto): Promise<SourceResponseDto> {
     return this.sources.create(dto);
   }
@@ -98,6 +116,22 @@ export class SourceController {
   @ApiOperation({ summary: 'Update a source' })
   @ApiOkResponse({ type: SourceResponseDto })
   @ApiBadRequestResponse(validationError(sourcePath()))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      sourcePath(),
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      sourcePath(),
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(sourceNotFoundError(sourcePath()))
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -112,6 +146,22 @@ export class SourceController {
   @ApiOperation({ summary: 'Delete an unreferenced source' })
   @ApiNoContentResponse({ description: 'Source deleted' })
   @ApiBadRequestResponse(invalidIdError(`${SOURCES}/abc`))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      sourcePath(),
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'ADMIN role required',
+      sourcePath(),
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(sourceNotFoundError(sourcePath()))
   @ApiConflictResponse(
     apiErrorExample(

@@ -173,6 +173,22 @@ export class HistoryController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiCreatedResponse({ type: HistoryRecordResponseDto })
   @ApiBadRequestResponse(validationError(HISTORY_PATH, 'Invalid history data'))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      HISTORY_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      HISTORY_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(
     villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/history`),
   )
@@ -202,6 +218,22 @@ export class HistoryController {
   @ApiParam({ name: 'id', type: String, description: 'History record UUID' })
   @ApiOkResponse({ type: HistoryRecordResponseDto })
   @ApiBadRequestResponse(validationError(RECORD_PATH, 'Invalid history data'))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      RECORD_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      RECORD_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
   @ApiConflictResponse(
     apiErrorExample(
@@ -228,6 +260,22 @@ export class HistoryController {
   @ApiParam({ name: 'id', type: String, description: 'History record UUID' })
   @ApiNoContentResponse({ description: 'History record deleted' })
   @ApiBadRequestResponse(invalidIdError(`${HISTORY_PATH}/abc`))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      RECORD_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'ADMIN role required',
+      RECORD_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
   @ApiConflictResponse(
     apiErrorExample(

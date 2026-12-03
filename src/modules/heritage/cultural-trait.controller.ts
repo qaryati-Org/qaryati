@@ -181,6 +181,22 @@ export class CulturalTraitController {
   @ApiBadRequestResponse(
     validationError(CULTURAL_TRAITS_PATH, 'Invalid cultural trait data'),
   )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      CULTURAL_TRAITS_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      CULTURAL_TRAITS_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(
     villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/cultural-traits`),
   )
@@ -203,6 +219,22 @@ export class CulturalTraitController {
   @ApiOkResponse({ type: CulturalTraitResponseDto })
   @ApiBadRequestResponse(
     validationError(CULTURAL_TRAIT_PATH, 'Invalid cultural trait data'),
+  )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      CULTURAL_TRAIT_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      CULTURAL_TRAIT_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
   )
   @ApiNotFoundResponse(culturalTraitNotFoundError(CULTURAL_TRAIT_PATH))
   @ApiConflictResponse(
@@ -232,6 +264,22 @@ export class CulturalTraitController {
   @ApiParam({ name: 'id', type: String, description: 'Cultural Trait UUID' })
   @ApiNoContentResponse({ description: 'Cultural trait deleted' })
   @ApiBadRequestResponse(invalidIdError(`${CULTURAL_TRAITS_PATH}/abc`))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      CULTURAL_TRAIT_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'ADMIN role required',
+      CULTURAL_TRAIT_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(culturalTraitNotFoundError(CULTURAL_TRAIT_PATH))
   @ApiConflictResponse(
     apiErrorExample(

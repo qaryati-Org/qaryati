@@ -178,6 +178,22 @@ export class LandmarkController {
   @ApiBadRequestResponse(
     validationError(LANDMARKS_PATH, 'Invalid landmark data'),
   )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      LANDMARKS_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      LANDMARKS_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(
     villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/landmarks`),
   )
@@ -200,6 +216,22 @@ export class LandmarkController {
   @ApiOkResponse({ type: LandmarkResponseDto })
   @ApiBadRequestResponse(
     validationError(LANDMARK_PATH, 'Invalid landmark data'),
+  )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      LANDMARK_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'EDITOR or ADMIN role required',
+      LANDMARK_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
   )
   @ApiNotFoundResponse(landmarkNotFoundError(LANDMARK_PATH))
   @ApiConflictResponse(
@@ -227,6 +259,22 @@ export class LandmarkController {
   @ApiParam({ name: 'id', type: String, description: 'Landmark UUID' })
   @ApiNoContentResponse({ description: 'Landmark deleted' })
   @ApiBadRequestResponse(invalidIdError(`${LANDMARKS_PATH}/abc`))
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      LANDMARK_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'ADMIN role required',
+      LANDMARK_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
   @ApiNotFoundResponse(landmarkNotFoundError(LANDMARK_PATH))
   @ApiConflictResponse(
     apiErrorExample(

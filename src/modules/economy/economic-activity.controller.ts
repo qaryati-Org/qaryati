@@ -29,7 +29,7 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../auth';
-import { CurrentUser, Role, Roles } from '../auth';
+import { apiErrorExample, CurrentUser, Role, Roles } from '../auth';
 import { EconomicActivityQueryDto } from './dto/economic-activity-query.dto';
 import { EconomicActivityResponseDto } from './dto/economic-activity-response.dto';
 import { CreateEconomicActivityDto } from './dto/create-economic-activity.dto';
@@ -37,6 +37,10 @@ import { UpdateEconomicActivityDto } from './dto/update-economic-activity.dto';
 import { VerifyEconomicActivityDto } from './dto/verify-economic-activity.dto';
 import { RejectEconomicActivityDto } from './dto/reject-economic-activity.dto';
 import { EconomicActivityService } from './economic-activity.service';
+
+const ACTIVITIES_PATH = '/api/v1/economic-activities';
+const EXAMPLE_ID = '00000000-0000-4000-8000-000000000001';
+const activityPath = (id = EXAMPLE_ID) => `${ACTIVITIES_PATH}/${id}`;
 
 @ApiTags('economic activities')
 @Controller('economic-activities')
@@ -52,10 +56,22 @@ export class EconomicActivityController {
       'Defaults to VERIFIED records. PENDING and REJECTED records require an EDITOR, VERIFIER, or ADMIN token.',
   })
   @ApiOkResponse({ description: 'Paginated economic activities returned' })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for unverified records',
-  })
-  @ApiForbiddenResponse({ description: 'Role cannot view unverified records' })
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Authentication required for unverified records',
+      `${ACTIVITIES_PATH}?status=PENDING`,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role cannot view unverified records',
+      `${ACTIVITIES_PATH}?status=PENDING`,
+      'FORBIDDEN',
+      'Your role is not allowed to view unverified economic activities',
+    ),
+  )
   list(
     @Query() query: EconomicActivityQueryDto,
     @CurrentUser() user?: AuthenticatedUser,
@@ -69,12 +85,38 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Get an economic activity by ID' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiOkResponse({ type: EconomicActivityResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid activity ID' })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for unverified records',
-  })
-  @ApiForbiddenResponse({ description: 'Role cannot view unverified records' })
-  @ApiNotFoundResponse({ description: 'Economic activity not found' })
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid activity ID',
+      activityPath('not-a-uuid'),
+      'BAD_REQUEST',
+      'Validation failed (uuid is expected)',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Authentication required for unverified records',
+      activityPath(),
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role cannot view unverified records',
+      activityPath(),
+      'FORBIDDEN',
+      'Your role is not allowed to view unverified economic activities',
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Economic activity not found',
+      activityPath(),
+      'NOT_FOUND',
+      `Economic activity ${EXAMPLE_ID} not found`,
+    ),
+  )
   findOne(
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user?: AuthenticatedUser,
@@ -86,15 +128,46 @@ export class EconomicActivityController {
   @Roles(Role.EDITOR, Role.ADMIN)
   @ApiOperation({ summary: 'Create an economic activity' })
   @ApiCreatedResponse({ type: EconomicActivityResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid activity data' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
-  @ApiForbiddenResponse({
-    description: 'Role is not permitted to create activities',
-  })
-  @ApiConflictResponse({ description: 'Duplicate verified activity' })
-  @ApiUnprocessableEntityResponse({
-    description: 'Village or source not found',
-  })
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid activity data',
+      ACTIVITIES_PATH,
+      'VALIDATION_ERROR',
+      'Request validation failed',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      ACTIVITIES_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role is not permitted to create activities',
+      ACTIVITIES_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Duplicate verified activity',
+      ACTIVITIES_PATH,
+      'CONFLICT',
+      'A verified economic activity already exists for this village, category, and name',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(
+    apiErrorExample(
+      'Village or source not found',
+      ACTIVITIES_PATH,
+      'UNPROCESSABLE_ENTITY',
+      `Source ${EXAMPLE_ID} does not exist`,
+    ),
+  )
   create(
     @Body() dto: CreateEconomicActivityDto,
   ): Promise<EconomicActivityResponseDto> {
@@ -106,14 +179,38 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Update a pending economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiOkResponse({ type: EconomicActivityResponseDto })
-  @ApiConflictResponse({
-    description: 'Only PENDING activities can be updated',
-  })
-  @ApiBadRequestResponse({ description: 'Invalid activity ID' })
-  @ApiNotFoundResponse({ description: 'Economic activity not found' })
-  @ApiUnprocessableEntityResponse({
-    description: 'Village or source reference does not exist',
-  })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Only PENDING activities can be updated',
+      activityPath(),
+      'CONFLICT',
+      'Only PENDING economic activities can be updated',
+    ),
+  )
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid activity ID',
+      activityPath('not-a-uuid'),
+      'BAD_REQUEST',
+      'Validation failed (uuid is expected)',
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Economic activity not found',
+      activityPath(),
+      'NOT_FOUND',
+      `Economic activity ${EXAMPLE_ID} not found`,
+    ),
+  )
+  @ApiUnprocessableEntityResponse(
+    apiErrorExample(
+      'Village or source reference does not exist',
+      activityPath(),
+      'UNPROCESSABLE_ENTITY',
+      `Source ${EXAMPLE_ID} does not exist`,
+    ),
+  )
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateEconomicActivityDto,
@@ -127,7 +224,14 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Delete a pending or rejected economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiNoContentResponse({ description: 'Economic activity deleted' })
-  @ApiConflictResponse({ description: 'VERIFIED activities cannot be deleted' })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'VERIFIED activities cannot be deleted',
+      activityPath(),
+      'CONFLICT',
+      'VERIFIED economic activities cannot be deleted',
+    ),
+  )
   remove(@Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
     return this.service.remove(id);
   }
@@ -138,9 +242,14 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Verify an economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiOkResponse({ type: EconomicActivityResponseDto })
-  @ApiConflictResponse({
-    description: 'Transition or concurrent update conflict',
-  })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Transition or concurrent update conflict',
+      `${activityPath()}/verify`,
+      'CONFLICT',
+      'A REJECTED record cannot become VERIFIED',
+    ),
+  )
   verify(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: VerifyEconomicActivityDto,
@@ -155,9 +264,14 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Reject an economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiOkResponse({ type: EconomicActivityResponseDto })
-  @ApiConflictResponse({
-    description: 'Transition or concurrent update conflict',
-  })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Transition or concurrent update conflict',
+      `${activityPath()}/reject`,
+      'CONFLICT',
+      'A REJECTED record cannot become REJECTED',
+    ),
+  )
   reject(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: RejectEconomicActivityDto,

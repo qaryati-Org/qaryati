@@ -3,6 +3,20 @@ import { VerificationStatus } from '../../source';
 import { EconomicStatistic } from '../entities/economic-statistic.entity';
 import { EconomicStatisticPeriodType } from '../enums/economic-statistic-period-type.enum';
 
+function formatNumericValue(value: string): string {
+  const [rawInteger, fraction = ''] = value.split('.');
+  const negative = rawInteger.startsWith('-');
+  const integerDigits = negative ? rawInteger.slice(1) : rawInteger;
+  const integer = integerDigits.replace(/^0+(?=\d)/, '');
+  const normalizedFraction = fraction.padEnd(4, '0');
+  const sign =
+    negative && (integer !== '0' || /[1-9]/.test(normalizedFraction))
+      ? '-'
+      : '';
+
+  return `${sign}${integer}.${normalizedFraction}`;
+}
+
 export class EconomicStatisticResponseDto {
   @ApiProperty({ format: 'uuid' })
   id!: string;
@@ -61,7 +75,7 @@ export class EconomicStatisticResponseDto {
       villageId: statistic.villageId,
       sourceId: statistic.sourceId,
       indicator: statistic.indicator,
-      value: statistic.value,
+      value: formatNumericValue(statistic.value),
       unit: statistic.unit,
       referenceYear: statistic.referenceYear,
       periodType: statistic.periodType,

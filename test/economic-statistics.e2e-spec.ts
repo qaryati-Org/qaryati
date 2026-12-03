@@ -187,6 +187,18 @@ describe('Economic statistics (e2e)', () => {
     ).toContain(pending.body.id);
   });
 
+  it('returns the same fixed-scale decimal on creation and subsequent read', async () => {
+    const created = await createStatistic({ value: '12500.5' });
+    expect(created.status).toBe(201);
+
+    const read = await httpAs(app!, editor)
+      .get(`${statisticsPath}/${created.body.id}`)
+      .expect(200);
+
+    expect(created.body.value).toBe('12500.5000');
+    expect(read.body.value).toBe(created.body.value);
+  });
+
   it('verifies and rejects statistics with review metadata and blocks terminal transitions', async () => {
     const pending = await createStatistic();
     const verified = await httpAs(app!, verifier)

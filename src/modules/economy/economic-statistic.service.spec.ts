@@ -188,6 +188,22 @@ describe('EconomicStatisticService', () => {
       expect(result.status).toBe(VerificationStatus.PENDING);
     });
 
+    it('returns the same fixed-scale decimal on create and subsequent read', async () => {
+      const created = await service.create(createDto({ value: '12500.5' }));
+      repository.findOneBy.mockResolvedValueOnce(
+        statistic({ value: '12500.5000' }),
+      );
+
+      const read = await service.findOne(STATISTIC_ID, {
+        id: 'editor-id',
+        email: 'editor@example.com',
+        role: Role.EDITOR,
+      });
+
+      expect(created.value).toBe('12500.5000');
+      expect(read.value).toBe(created.value);
+    });
+
     it('does not save when the village or source is missing', async () => {
       villages.ensureExists.mockRejectedValueOnce(
         new NotFoundException('Village not found'),

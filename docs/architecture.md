@@ -65,7 +65,7 @@ flowchart TB
     subgraph Yahya
         GEO[geocoding<br/>Nominatim provider]
         GEOG[geography<br/>geocode · nearby villages]
-        ECO[economy]
+        ECO[economy<br/>economic activities · statistics]
         FAC[facilities<br/>one module: facilities · village services]
     end
 
@@ -82,10 +82,10 @@ flowchart TB
     AUD --> AUTH
     GEOG --> GEO
     GEOG --> VIL
+    ECO --> VIL
+    ECO --> SRC
     FAC --> VIL
     FAC --> SRC
-
-    classDef planned stroke-dasharray: 5 5,color:#888
 ```
 
 Every module uses `common`. `auth` registers `JwtAuthGuard` and `RolesGuard`

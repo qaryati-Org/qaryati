@@ -354,13 +354,31 @@ npm run lint:check
 npx prettier --check README.md docs/architecture.md docs/facilities.md
 ```
 
+The latest focused unit test run during the final API review passed 268 tests
+across 10 suites, including the Facilities and Village Services controller and
+service suites. Unit tests do not require PostgreSQL.
+
 Behavioral PostgreSQL E2E tests have been authored for:
 
 - `test/facilities.e2e-spec.ts`
 - `test/village-services.e2e-spec.ts`
 
 They cover real HTTP, database constraints, fixtures, role visibility, and
-verification behavior. They have not been executed because the current `.env`
-configuration names `qaryati` and does not verify that database as a dedicated,
-isolated test database. E2E tests should be run only after a dedicated
-PostgreSQL test database is confirmed and prepared.
+verification behavior. They use the normal `DB_HOST`, `DB_PORT`, `DB_USER`,
+`DB_PASSWORD`, and `DB_NAME` settings; the test setup does not verify that the
+selected database is isolated. The example configuration defaults to
+`DB_NAME=qaryati`, so configure a dedicated disposable PostgreSQL test database
+and prepare it before running E2E tests. Run these tests only against that
+dedicated database; never run them against the normal development database.
+Start PostgreSQL with `docker compose up -d db`;
+application startup runs migrations when `DB_RUN_MIGRATIONS=true`. These tests
+write fixture rows and attempt to clean them up afterward.
+
+The PostgreSQL E2E tests were not executed during the latest final API review.
+To run the Facilities E2E suites after configuring the test database:
+
+```bash
+npm run test:e2e -- --runInBand test/facilities.e2e-spec.ts test/village-services.e2e-spec.ts
+```
+
+Run all PostgreSQL E2E suites with `npm run test:e2e`.

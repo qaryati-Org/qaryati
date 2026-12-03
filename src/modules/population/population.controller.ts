@@ -31,7 +31,7 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../auth';
-import { CurrentUser, Role, Roles } from '../auth';
+import { apiErrorExample, CurrentUser, Role, Roles } from '../auth';
 import { CreatePopulationRecordDto } from './dto/create-population-record.dto';
 import { PopulationConflictsQueryDto } from './dto/population-conflicts-query.dto';
 import {
@@ -49,6 +49,61 @@ import { RejectPopulationRecordDto } from './dto/reject-population-record.dto';
 import { UpdatePopulationRecordDto } from './dto/update-population-record.dto';
 import { VerifyPopulationRecordDto } from './dto/verify-population-record.dto';
 import { PopulationService } from './population.service';
+
+const VILLAGE_ID = 'dcb3e6f5-5918-4f90-a821-452873eb79ff';
+const UNKNOWN_ID = '00000000-0000-4000-8000-000000000001';
+const VILLAGE_PATH = `/api/v1/villages/${VILLAGE_ID}`;
+const RECORDS_PATH = `${VILLAGE_PATH}/population-records`;
+const RECORD_PATH = `${RECORDS_PATH}/${UNKNOWN_ID}`;
+const validationError = (path: string, description: string) =>
+  apiErrorExample(
+    description,
+    path,
+    'VALIDATION_ERROR',
+    'Request validation failed',
+  );
+const invalidIdError = (path: string) =>
+  apiErrorExample(
+    'Invalid village or population record ID',
+    path,
+    'BAD_REQUEST',
+    'Validation failed (uuid is expected)',
+  );
+const villageNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Village not found',
+    path,
+    'NOT_FOUND',
+    `Village ${UNKNOWN_ID} not found`,
+  );
+const recordNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Population record not found',
+    path,
+    'NOT_FOUND',
+    `Population record ${UNKNOWN_ID} not found for village ${VILLAGE_ID}`,
+  );
+const sourceNotFoundError = (path: string) =>
+  apiErrorExample(
+    'Source not found',
+    path,
+    'UNPROCESSABLE_ENTITY',
+    `Source ${UNKNOWN_ID} does not exist`,
+  );
+const unauthorizedError = (path: string) =>
+  apiErrorExample(
+    'Authentication required to access unverified records',
+    path,
+    'UNAUTHORIZED',
+    'Authentication required',
+  );
+const forbiddenError = (path: string) =>
+  apiErrorExample(
+    'Role is not permitted to access unverified population records',
+    path,
+    'FORBIDDEN',
+    'Your role is not allowed to view unverified population records',
+  );
 
 @ApiTags('population')
 @Controller('villages/:villageId/population-records')
@@ -91,16 +146,14 @@ export class PopulationController {
       },
     },
   })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or query parameters',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required to request unverified records',
-  })
-  @ApiForbiddenResponse({
-    description: 'Role is not permitted to request unverified records',
-  })
+  @ApiBadRequestResponse(
+    validationError(`${RECORDS_PATH}?page=0`, 'Invalid query parameters'),
+  )
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/population-records`),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(RECORDS_PATH))
+  @ApiForbiddenResponse(forbiddenError(RECORDS_PATH))
   list(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Query() query: PopulationRecordQueryDto,
@@ -120,16 +173,14 @@ export class PopulationController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Population record UUID' })
   @ApiOkResponse({ type: PopulationRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid village or record ID' })
-  @ApiNotFoundResponse({
-    description: 'Village or population record not found',
-  })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required to access unverified records',
-  })
-  @ApiForbiddenResponse({
-    description: 'Role is not permitted to access unverified records',
-  })
+  @ApiBadRequestResponse(invalidIdError(`${RECORDS_PATH}/abc`))
+  @ApiNotFoundResponse(
+    recordNotFoundError(
+      `/api/v1/villages/${VILLAGE_ID}/population-records/${UNKNOWN_ID}`,
+    ),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(RECORD_PATH))
+  @ApiForbiddenResponse(forbiddenError(RECORD_PATH))
   findOne(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -146,12 +197,21 @@ export class PopulationController {
   })
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiCreatedResponse({ type: PopulationRecordResponseDto })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or population data',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
-  @ApiConflictResponse({ description: 'Duplicate population figure' })
-  @ApiUnprocessableEntityResponse({ description: 'Source not found' })
+  @ApiBadRequestResponse(
+    validationError(RECORDS_PATH, 'Invalid population data'),
+  )
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/population-records`),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Duplicate population figure',
+      RECORDS_PATH,
+      'CONFLICT',
+      'This population figure already exists for the village, year, and source',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(sourceNotFoundError(RECORDS_PATH))
   create(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Body() dto: CreatePopulationRecordDto,
@@ -168,10 +228,19 @@ export class PopulationController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Population record UUID' })
   @ApiOkResponse({ type: PopulationRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or population data' })
-  @ApiNotFoundResponse({ description: 'Population record not found' })
-  @ApiConflictResponse({ description: 'Only PENDING records can be edited' })
-  @ApiUnprocessableEntityResponse({ description: 'Source not found' })
+  @ApiBadRequestResponse(
+    validationError(RECORD_PATH, 'Invalid population data'),
+  )
+  @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Only PENDING records can be edited',
+      RECORD_PATH,
+      'CONFLICT',
+      'Only PENDING population records can be updated',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(sourceNotFoundError(RECORD_PATH))
   update(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -187,9 +256,16 @@ export class PopulationController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Population record UUID' })
   @ApiNoContentResponse({ description: 'Population record deleted' })
-  @ApiBadRequestResponse({ description: 'Invalid village or record ID' })
-  @ApiNotFoundResponse({ description: 'Population record not found' })
-  @ApiConflictResponse({ description: 'VERIFIED records cannot be deleted' })
+  @ApiBadRequestResponse(invalidIdError(`${RECORDS_PATH}/abc`))
+  @ApiNotFoundResponse(recordNotFoundError(RECORD_PATH))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'VERIFIED records cannot be deleted',
+      RECORD_PATH,
+      'CONFLICT',
+      'VERIFIED population records cannot be deleted',
+    ),
+  )
   remove(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -208,15 +284,27 @@ export class PopulationController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Population record UUID' })
   @ApiOkResponse({ type: PopulationRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or review note' })
-  @ApiUnauthorizedResponse({
-    description: 'Missing or invalid access token',
-  })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({ description: 'Population record not found' })
-  @ApiConflictResponse({
-    description: 'The record cannot transition to VERIFIED',
-  })
+  @ApiBadRequestResponse(
+    validationError(`${RECORD_PATH}/verify`, 'Invalid review note'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(`${RECORD_PATH}/verify`))
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Reviewer role is not permitted',
+      `${RECORD_PATH}/verify`,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiNotFoundResponse(recordNotFoundError(`${RECORD_PATH}/verify`))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The record cannot transition to VERIFIED',
+      `${RECORD_PATH}/verify`,
+      'CONFLICT',
+      'A REJECTED record cannot become VERIFIED',
+    ),
+  )
   verify(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -242,15 +330,27 @@ export class PopulationController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Population record UUID' })
   @ApiOkResponse({ type: PopulationRecordResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or rejection note' })
-  @ApiUnauthorizedResponse({
-    description: 'Missing or invalid access token',
-  })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({ description: 'Population record not found' })
-  @ApiConflictResponse({
-    description: 'The record cannot transition to REJECTED',
-  })
+  @ApiBadRequestResponse(
+    validationError(`${RECORD_PATH}/reject`, 'Invalid rejection note'),
+  )
+  @ApiUnauthorizedResponse(unauthorizedError(`${RECORD_PATH}/reject`))
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Reviewer role is not permitted',
+      `${RECORD_PATH}/reject`,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiNotFoundResponse(recordNotFoundError(`${RECORD_PATH}/reject`))
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The record cannot transition to REJECTED',
+      `${RECORD_PATH}/reject`,
+      'CONFLICT',
+      'A REJECTED record cannot become REJECTED',
+    ),
+  )
   reject(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -308,10 +408,15 @@ export class PopulationHistoryController {
       },
     },
   })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or pagination parameters',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
+  @ApiBadRequestResponse(
+    validationError(
+      `/api/v1/villages/${VILLAGE_ID}/population-history?page=0`,
+      'Invalid pagination parameters',
+    ),
+  )
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/population-history`),
+  )
   history(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Query() query: PopulationHistoryQueryDto,
@@ -358,16 +463,31 @@ export class PopulationHistoryController {
       },
     },
   })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or pagination parameters',
-  })
-  @ApiUnauthorizedResponse({
-    description: 'Missing or invalid access token',
-  })
-  @ApiForbiddenResponse({
-    description: 'Role is not permitted to view population conflicts',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
+  @ApiBadRequestResponse(
+    validationError(
+      `/api/v1/villages/${VILLAGE_ID}/population-conflicts?page=0`,
+      'Invalid pagination parameters',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      `/api/v1/villages/${VILLAGE_ID}/population-conflicts`,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role is not permitted to view population conflicts',
+      `/api/v1/villages/${VILLAGE_ID}/population-conflicts`,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiNotFoundResponse(
+    villageNotFoundError(`/api/v1/villages/${UNKNOWN_ID}/population-conflicts`),
+  )
   conflicts(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Query() query: PopulationConflictsQueryDto,

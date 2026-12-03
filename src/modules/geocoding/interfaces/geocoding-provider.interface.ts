@@ -11,6 +11,12 @@ export interface GeocodingResult {
 }
 
 export interface GeocodingProvider {
-  geocode(address: string): Promise<GeocodingResult | null>;
+  geocode(
+    address: string,
+    options?: { cache?: boolean },
+  ): Promise<GeocodingResult | null>;
+
   geocodeCandidates?(address: string): Promise<GeocodingResult[]>;
+
+  cacheSelectedCandidate?(address: string, result: GeocodingResult): void;
 }

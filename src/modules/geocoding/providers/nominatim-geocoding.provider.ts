@@ -41,7 +41,10 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
     private readonly configService: ConfigService<AppConfig, true>,
   ) {}
 
-  async geocode(address: string): Promise<GeocodingResult | null> {
+  async geocode(
+    address: string,
+    options: { cache?: boolean } = {},
+  ): Promise<GeocodingResult | null> {
     const normalizedAddress = address.trim();
 
     if (normalizedAddress.length === 0) {
@@ -98,7 +101,7 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
       throw new BadGatewayException('Geocoding provider request failed');
     }
 
-    if (result !== null) {
+    if (result !== null && options.cache !== false) {
       this.cacheService.set(cacheKey, result);
     }
 
@@ -107,12 +110,14 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
 
   async geocodeCandidates(address: string): Promise<GeocodingResult[]> {
     const normalizedAddress = address.trim();
+
     if (normalizedAddress.length === 0) {
       throw new BadRequestException('Address must not be empty');
     }
 
     const cacheKey = normalizedAddress.replace(/\s+/g, ' ').toLowerCase();
     const cachedResult = this.cacheService.get(cacheKey);
+
     if (cachedResult !== null) {
       return [cachedResult];
     }
@@ -121,6 +126,7 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
       infer: true,
     });
     const url = new URL('/search', geocodingConfig.baseUrl);
+
     url.searchParams.set('q', normalizedAddress);
     url.searchParams.set('format', 'jsonv2');
     url.searchParams.set('addressdetails', '1');
@@ -133,15 +139,15 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
           headers: { 'User-Agent': geocodingConfig.userAgent },
           timeoutMs: geocodingConfig.timeoutMs,
         });
+
         return this.responseParser.parseMany(await response.json());
       }, this.retryPolicy);
-      if (candidates.length > 0) {
-        this.cacheService.set(cacheKey, candidates[0]);
-      }
+
       return candidates;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.logger.warn(`Nominatim geocoding request failed: ${message}`);
+
       if (
         error instanceof HttpNetworkError ||
         (error instanceof HttpResponseError && error.status === 429)
@@ -150,7 +156,15 @@ export class NominatimGeocodingProvider implements GeocodingProvider {
           'Geocoding provider is unavailable',
         );
       }
+
       throw new BadGatewayException('Geocoding provider request failed');
     }
+  }
+
+  cacheSelectedCandidate(address: string, result: GeocodingResult): void {
+    const normalizedAddress = address.trim();
+    const cacheKey = normalizedAddress.replace(/\s+/g, ' ').toLowerCase();
+
+    this.cacheService.set(cacheKey, result);
   }
 }

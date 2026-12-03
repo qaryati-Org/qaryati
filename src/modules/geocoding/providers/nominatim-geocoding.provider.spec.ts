@@ -380,6 +380,19 @@ describe('NominatimGeocodingProvider', () => {
     expect(cacheSetMock).not.toHaveBeenCalled();
   });
 
+  it('does not cache a geocoding result when caching is disabled', async () => {
+    httpGetMock.mockResolvedValue(createResponse(mockApiResponse));
+
+    parseMock.mockReturnValue(mockGeocodingResult);
+
+    const result = await provider.geocode('Nablus, Palestine', {
+      cache: false,
+    });
+
+    expect(result).toEqual(mockGeocodingResult);
+    expect(cacheSetMock).not.toHaveBeenCalled();
+  });
+
   it('rejects an empty address', async () => {
     const result = provider.geocode('   ');
 
@@ -408,5 +421,50 @@ describe('NominatimGeocodingProvider', () => {
     expect(cacheGetMock).toHaveBeenCalledWith('nablus, palestine');
     expect(httpGetMock).not.toHaveBeenCalled();
     expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it('does not cache candidates before they are validated', async () => {
+    const candidates: GeocodingResult[] = [
+      {
+        latitude: 32.1,
+        longitude: 35.2,
+        displayName: 'Candidate A',
+        administrativeAddress: { state: 'Wrong Governorate' },
+      },
+      {
+        latitude: 32.2,
+        longitude: 35.3,
+        displayName: 'Candidate B',
+        administrativeAddress: { state: 'Nablus' },
+      },
+    ];
+
+    (responseParser.parseMany as jest.Mock).mockReturnValue(candidates);
+    httpGetMock.mockResolvedValue(createResponse(mockApiResponse));
+
+    await expect(
+      provider.geocodeCandidates('Nablus, Palestine'),
+    ).resolves.toEqual(candidates);
+
+    expect(cacheSetMock).not.toHaveBeenCalled();
+  });
+
+  it('caches the selected candidate using the normalized address', () => {
+    const selectedCandidate: GeocodingResult = {
+      latitude: 32.2,
+      longitude: 35.3,
+      displayName: 'Candidate B',
+      administrativeAddress: { state: 'Nablus' },
+    };
+
+    provider.cacheSelectedCandidate(
+      '  Nablus,   Palestine  ',
+      selectedCandidate,
+    );
+
+    expect(cacheSetMock).toHaveBeenCalledWith(
+      'nablus, palestine',
+      selectedCandidate,
+    );
   });
 });

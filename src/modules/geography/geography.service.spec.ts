@@ -50,13 +50,17 @@ describe('GeographyService', () => {
       setCoordinatesIfNull: jest.fn().mockResolvedValue(undefined),
       findNearby: jest.fn().mockResolvedValue({ data: [] }),
     };
+
     geocodeMock = jest.fn();
     geocodeCandidatesMock = jest.fn();
+
     geocodingProvider = {
       geocode: geocodeMock,
       geocodeCandidates: geocodeCandidatesMock,
     };
+
     geocodeCandidatesMock.mockResolvedValue([]);
+
     moduleRef = await Test.createTestingModule({
       providers: [
         GeographyService,
@@ -78,21 +82,17 @@ describe('GeographyService', () => {
       latitude: 32.2211,
       longitude: 35.2544,
     });
+
     villageService.findOne
       .mockResolvedValueOnce(village)
       .mockResolvedValueOnce(updatedVillage);
+
     geocodingProvider.geocode.mockResolvedValue({
       latitude: 32.2211,
       longitude: 35.2544,
       displayName: 'Burqa, Nablus, Palestine',
     });
-    geocodeCandidatesMock.mockResolvedValue([
-      {
-        latitude: 32.2211,
-        longitude: 35.2544,
-        displayName: 'Burqa, Nablus, Palestine',
-      },
-    ]);
+
     geocodeCandidatesMock.mockResolvedValue([
       {
         latitude: 32.2211,
@@ -120,11 +120,13 @@ describe('GeographyService', () => {
 
   it('rejects when another request sets coordinates first', async () => {
     villageService.findOne.mockResolvedValue(villageResponse());
+
     geocodingProvider.geocode.mockResolvedValue({
       latitude: 32.2211,
       longitude: 35.2544,
       displayName: 'Burqa, Nablus, Palestine',
     });
+
     villageService.setCoordinatesIfNull.mockRejectedValue(
       new ConflictException(
         `Village ${VILLAGE_ID} coordinates changed while geocoding`,
@@ -149,11 +151,13 @@ describe('GeographyService', () => {
           longitude: 35.2544,
         }),
       );
+
     geocodingProvider.geocode.mockResolvedValue({
       latitude: 32.2211,
       longitude: 35.2544,
       displayName: 'برقة, Nablus, Palestine',
     });
+
     geocodeCandidatesMock.mockResolvedValue([
       {
         latitude: 32.2211,
@@ -175,6 +179,7 @@ describe('GeographyService', () => {
       .mockResolvedValueOnce(
         villageResponse({ latitude: 32.2211, longitude: 35.2544 }),
       );
+
     geocodeCandidatesMock.mockResolvedValue([
       {
         latitude: 31.9,
@@ -191,6 +196,7 @@ describe('GeographyService', () => {
     ]);
 
     await expect(service.geocodeVillage(VILLAGE_ID)).resolves.toBeDefined();
+
     expect(villageService.setCoordinatesIfNull).toHaveBeenCalledWith(
       VILLAGE_ID,
       32.2211,
@@ -198,31 +204,44 @@ describe('GeographyService', () => {
     );
   });
 
-  it('rejects ambiguous structured governorate matches', async () => {
-    villageService.findOne.mockResolvedValue(villageResponse());
-    geocodeCandidatesMock.mockResolvedValue([
-      {
-        latitude: 32.1,
-        longitude: 35.2,
-        displayName: 'Candidate A',
-        administrativeAddress: { state: 'Nablus' },
-      },
-      {
-        latitude: 32.2,
-        longitude: 35.3,
-        displayName: 'Candidate B',
-        administrativeAddress: { county: 'Nablus Governorate' },
-      },
-    ]);
+  it('selects the first candidate when multiple candidates match the governorate', async () => {
+    const firstCandidate = {
+      latitude: 32.1,
+      longitude: 35.2,
+      displayName: 'Burqa, Nablus, Palestine',
+      administrativeAddress: { state: 'Nablus' },
+    };
 
-    await expect(service.geocodeVillage(VILLAGE_ID)).rejects.toBeInstanceOf(
-      UnprocessableEntityException,
+    const secondCandidate = {
+      latitude: 32.2,
+      longitude: 35.3,
+      displayName: 'Burqa, Nablus, Palestine',
+      administrativeAddress: { county: 'Nablus Governorate' },
+    };
+
+    villageService.findOne
+      .mockResolvedValueOnce(villageResponse())
+      .mockResolvedValueOnce(
+        villageResponse({
+          latitude: firstCandidate.latitude,
+          longitude: firstCandidate.longitude,
+        }),
+      );
+
+    geocodeCandidatesMock.mockResolvedValue([firstCandidate, secondCandidate]);
+
+    await service.geocodeVillage(VILLAGE_ID);
+
+    expect(villageService.setCoordinatesIfNull).toHaveBeenCalledWith(
+      VILLAGE_ID,
+      firstCandidate.latitude,
+      firstCandidate.longitude,
     );
-    expect(villageService.setCoordinatesIfNull).not.toHaveBeenCalled();
   });
 
   it('rejects candidates with missing administrative data when display text does not match', async () => {
     villageService.findOne.mockResolvedValue(villageResponse());
+
     geocodeCandidatesMock.mockResolvedValue([
       {
         latitude: 32.1,
@@ -334,6 +353,7 @@ describe('GeographyService', () => {
       villageService.findOne.mockResolvedValue(
         villageResponse({ latitude: 32.2, longitude: 35.25 }),
       );
+
       villageService.findNearby.mockResolvedValue({
         data: [
           {

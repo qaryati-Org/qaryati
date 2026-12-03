@@ -31,31 +31,41 @@ export class GeographyService {
 
     const address = `${village.nameEn ?? village.nameAr}, ${village.governorate.nameEn}, Palestine`;
     const governorateName = village.governorate.nameEn;
+
     let candidates = this.geocodingProvider.geocodeCandidates
       ? await this.geocodingProvider.geocodeCandidates(address)
       : [];
+
     if (!Array.isArray(candidates)) {
       candidates = [];
     }
+
     if (candidates.length === 0) {
-      const result = await this.geocodingProvider.geocode(address);
+      const result = await this.geocodingProvider.geocode(address, {
+        cache: false,
+      });
       candidates = result === null ? [] : [result];
     }
+
     if (candidates.length === 0) {
       throw new UnprocessableEntityException(
         `No location could be resolved for village ${id}`,
       );
     }
+
     const governorateResult = this.findConsistentGovernorateCandidate(
       candidates,
       governorateName,
       village.governorate.nameAr,
     );
+
     if (!governorateResult) {
       throw new UnprocessableEntityException(
         `Resolved location is not consistent with governorate ${governorateName}`,
       );
     }
+
+    this.geocodingProvider.cacheSelectedCandidate?.(address, governorateResult);
 
     await this.villageService.setCoordinatesIfNull(
       id,
@@ -100,6 +110,7 @@ export class GeographyService {
         .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim()
         .toLocaleLowerCase();
+
     const acceptedNames = new Set(
       [governorateNameEn, governorateNameAr]
         .filter((name) => name.trim().length > 0)
@@ -108,18 +119,23 @@ export class GeographyService {
 
     const matches = candidates.filter((candidate) => {
       const address = candidate.administrativeAddress;
+
       if (!address) {
         const displayName = normalize(candidate.displayName);
+
         return [...acceptedNames].some((name) => displayName.includes(name));
       }
+
       const structuredNames = [
         address.state,
         address.province,
         address.county,
         address.stateDistrict,
       ].filter((name): name is string => name !== undefined);
+
       return structuredNames.some((name) => {
         const normalizedName = normalize(name);
+
         return [...acceptedNames].some(
           (acceptedName) =>
             normalizedName === acceptedName ||
@@ -128,6 +144,8 @@ export class GeographyService {
       });
     });
 
-    return matches.length === 1 ? matches[0] : undefined;
+    // Nominatim sorts candidates by relevance.
+    // Return the first candidate matching the expected governorate.
+    return matches[0];
   }
 }

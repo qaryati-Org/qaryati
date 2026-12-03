@@ -20,6 +20,10 @@ import {
 // Every field is optional. nameAr and governorateId reject null (they are
 // required columns); nameEn, nameOrigin and municipalityId can be cleared
 // with null.
+//
+// Coordinates are validated individually in this DTO.
+// The effective latitude/longitude pair is validated in VillageService,
+// after merging the supplied values with the existing village values.
 export class UpdateVillageDto {
   @ApiPropertyOptional({ maxLength: NAME_MAX_LENGTH })
   @ValidateIf((_object, value) => value !== undefined)

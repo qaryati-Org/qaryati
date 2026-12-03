@@ -93,6 +93,18 @@ describe('Village coordinates', () => {
     expect(updateNullErrors).toHaveLength(0);
   });
 
+  it('rejects one-sided create coordinates', async () => {
+    const latitudeOnly = await validate(
+      createVillageDto({ latitude: 32.2211 }),
+    );
+    const longitudeOnly = await validate(
+      createVillageDto({ longitude: 35.2544 }),
+    );
+
+    expect(latitudeOnly.map((error) => error.property)).toContain('latitude');
+    expect(longitudeOnly.map((error) => error.property)).toContain('longitude');
+  });
+
   it('maps coordinates to the village response, including null values', () => {
     const village = {
       id: 'v-1',

@@ -17,12 +17,19 @@ describe('pg-errors', () => {
     expect(isForeignKeyViolation(error)).toBe(false);
   });
 
-  it('recognizes a foreign key violation', () => {
-    const error = pgError('23503', 'population_records_village_id_fkey');
+  it.each(['23503', '23001'])(
+    'recognizes foreign key violation code %s',
+    (code) => {
+      const error = pgError(code, 'population_records_village_id_fkey');
 
-    expect(isForeignKeyViolation(error)).toBe(true);
-    expect(isUniqueViolation(error)).toBe(false);
-  });
+      expect(isForeignKeyViolation(error)).toBe(true);
+      expect(
+        isForeignKeyViolation(error, 'population_records_village_id_fkey'),
+      ).toBe(true);
+      expect(isForeignKeyViolation(error, 'other_foreign_key')).toBe(false);
+      expect(isUniqueViolation(error)).toBe(false);
+    },
+  );
 
   it('ignores errors that are not database errors', () => {
     expect(isUniqueViolation(new Error('boom'))).toBe(false);

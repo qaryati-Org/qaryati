@@ -1,4 +1,12 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne, Unique } from 'typeorm';
+import {
+  Check,
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  ManyToOne,
+  Unique,
+} from 'typeorm';
 import { BaseEntity } from '../../../common/entities/base.entity';
 import { Governorate } from './governorate.entity';
 import { Municipality } from './municipality.entity';
@@ -8,6 +16,19 @@ import { Municipality } from './municipality.entity';
 // Constraint names match the migrations so `migration:generate` sees no drift.
 @Entity('villages')
 @Unique('uq_villages_governorate_name_ar', ['governorate', 'nameAr'])
+@Check(
+  'chk_villages_coordinates',
+  `(
+    ("latitude" IS NULL AND "longitude" IS NULL)
+    OR
+    (
+      "latitude" IS NOT NULL
+      AND "longitude" IS NOT NULL
+      AND "latitude" BETWEEN -90 AND 90
+      AND "longitude" BETWEEN -180 AND 180
+    )
+  )`,
+)
 export class Village extends BaseEntity {
   @Column({ name: 'name_ar', length: 150 })
   nameAr!: string;

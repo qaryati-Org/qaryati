@@ -203,11 +203,42 @@ describe('VillageService (writes)', () => {
         stored({ latitude: 32.2211, longitude: 35.2544 }),
       );
 
-      await service.update('v-1', { latitude: null, longitude: 35.3 });
+      await service.update('v-1', {
+        latitude: null,
+        longitude: null,
+      });
 
       expect(villages.save).toHaveBeenCalledWith(
-        expect.objectContaining({ latitude: null, longitude: 35.3 }),
+        expect.objectContaining({ latitude: null, longitude: null }),
       );
+    });
+
+    it('allows updating only latitude when longitude is retained', async () => {
+      villages.findOneBy.mockResolvedValue(
+        stored({ latitude: 32.2211, longitude: 35.2544 }),
+      );
+
+      await service.update('v-1', { latitude: 32.3 });
+
+      expect(villages.save).toHaveBeenCalledWith(
+        expect.objectContaining({ latitude: 32.3, longitude: 35.2544 }),
+      );
+    });
+
+    it('rejects clearing only one coordinate using effective merged state', async () => {
+      villages.findOneBy.mockResolvedValue(
+        stored({ latitude: 32.2211, longitude: 35.2544 }),
+      );
+
+      await expect(
+        service.update('v-1', { latitude: null }),
+      ).rejects.toMatchObject({
+        fieldErrors: expect.arrayContaining([
+          expect.objectContaining({ field: 'latitude' }),
+          expect.objectContaining({ field: 'longitude' }),
+        ]),
+      });
+      expect(villages.save).not.toHaveBeenCalled();
     });
 
     it('refuses to move a village while keeping its old municipality', async () => {
@@ -253,16 +284,19 @@ describe('VillageService (writes)', () => {
       );
     });
 
-    it('turns a foreign key violation into 409', async () => {
-      villages.findOneBy.mockResolvedValue(stored());
-      villages.remove.mockRejectedValue(
-        pgError('23503', 'population_records_village_id_fkey'),
-      );
+    it.each(['23503', '23001'])(
+      'turns foreign key violation code %s into 409',
+      async (code) => {
+        villages.findOneBy.mockResolvedValue(stored());
+        villages.remove.mockRejectedValue(
+          pgError(code, 'population_records_village_id_fkey'),
+        );
 
-      await expect(service.remove('v-1')).rejects.toBeInstanceOf(
-        ConflictException,
-      );
-    });
+        await expect(service.remove('v-1')).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+      },
+    );
   });
 
   describe('ensureExists', () => {

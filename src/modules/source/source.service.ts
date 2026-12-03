@@ -5,7 +5,8 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, QueryFailedError, Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { isForeignKeyViolation } from '../../common/database/pg-errors';
 import { escapeLike } from '../../common/database/escape-like';
 import { paginate, Paginated } from '../../common/pagination/paginated';
 import { CreateSourceDto } from './dto/create-source.dto';
@@ -13,8 +14,6 @@ import { SourceQueryDto } from './dto/source-query.dto';
 import { SourceResponseDto } from './dto/source-response.dto';
 import { UpdateSourceDto } from './dto/update-source.dto';
 import { Source } from './entities/source.entity';
-
-const PG_FOREIGN_KEY_VIOLATION = '23503';
 
 // Sources are the provenance layer; other modules use this service, never the repository.
 @Injectable()
@@ -127,12 +126,4 @@ export class SourceService {
     }
     return source;
   }
-}
-
-function isForeignKeyViolation(error: unknown): boolean {
-  return (
-    error instanceof QueryFailedError &&
-    (error.driverError as { code?: string } | undefined)?.code ===
-      PG_FOREIGN_KEY_VIOLATION
-  );
 }

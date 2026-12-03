@@ -103,7 +103,7 @@ flowchart LR
     subgraph API["Qaryati API (NestJS)"]
         direction TB
         MW[middleware · global guard · validation · error filter]
-        M[feature modules<br/>village · source · population · history · heritage<br/>auth · users · geocoding · geography]
+        M[feature modules<br/>village · source · population · history · heritage<br/>auth · users · geocoding · geography · economy · facilities]
         MW --> M
     end
     API -- "TypeORM + native SQL" --> DB[(PostgreSQL 16)]
@@ -149,7 +149,9 @@ src/
   "error": {
     "code": "VALIDATION_ERROR",
     "message": "Request validation failed",
-    "details": [{ "field": "page", "messages": ["page must not be less than 1"] }],
+    "details": [
+      { "field": "page", "messages": ["page must not be less than 1"] }
+    ],
     "path": "/api/v1/villages?page=0",
     "timestamp": "2026-10-27T12:08:16.885Z",
     "correlationId": "88c9b01e-…"
@@ -201,14 +203,20 @@ Details: [docs/audit.md](docs/audit.md). Design decision:
   `is_active = false` instead of deleting their accounts, so the review
   history remains attributable.
 
+## Facilities
+
+Facilities and Village Services are documented together in
+[docs/facilities.md](docs/facilities.md). Both subdomains are owned by the
+single Facilities NestJS module.
+
 ## Team
 
-| Member | Area |
-|---|---|
-| Rashad | Village core, search, project infrastructure |
-| Lina | Auth, users, roles, audit log, security config |
-| Ahmad | Sources/provenance, population, history, heritage |
-| Yahya | Geography, external geocoding API, economy, facilities |
+| Member | Area                                                   |
+| ------ | ------------------------------------------------------ |
+| Rashad | Village core, search, project infrastructure           |
+| Lina   | Auth, users, roles, audit log, security config         |
+| Ahmad  | Sources/provenance, population, history, heritage      |
+| Yahya  | Geography, external geocoding API, economy, facilities |
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the Git workflow,
 [docs/architecture.md](docs/architecture.md) for the architecture and

@@ -86,6 +86,16 @@ describe('NominatimGeocodingProvider', () => {
 
     responseParser = {
       parse: parseMock,
+      parseMany: jest.fn().mockImplementation((data: unknown[]) =>
+        data.map((item: unknown) => {
+          const record = item as Record<string, string>;
+          return {
+            latitude: Number(record.lat),
+            longitude: Number(record.lon),
+            displayName: record.display_name,
+          };
+        }),
+      ),
     };
 
     executeMock = jest.fn(
@@ -163,7 +173,9 @@ describe('NominatimGeocodingProvider', () => {
 
     expect(url.searchParams.get('q')).toBe('Nablus, Palestine');
     expect(url.searchParams.get('format')).toBe('jsonv2');
-    expect(url.searchParams.get('limit')).toBe('1');
+    expect(url.searchParams.get('addressdetails')).toBe('1');
+    expect(url.searchParams.get('limit')).toBe('5');
+    expect(url.searchParams.get('countrycodes')).toBe('ps');
 
     expect(options).toEqual({
       headers: {
@@ -171,6 +183,15 @@ describe('NominatimGeocodingProvider', () => {
       },
       timeoutMs: 3000,
     });
+  });
+
+  it('requests address details when searching geocoding candidates', async () => {
+    httpGetMock.mockResolvedValue(createResponse(mockApiResponse));
+
+    await provider.geocodeCandidates('Nablus, Palestine');
+
+    const [url] = httpGetMock.mock.calls[0];
+    expect(url.searchParams.get('addressdetails')).toBe('1');
   });
 
   it('uses the configured base URL, User-Agent, and timeout', async () => {
@@ -359,6 +380,19 @@ describe('NominatimGeocodingProvider', () => {
     expect(cacheSetMock).not.toHaveBeenCalled();
   });
 
+  it('does not cache a geocoding result when caching is disabled', async () => {
+    httpGetMock.mockResolvedValue(createResponse(mockApiResponse));
+
+    parseMock.mockReturnValue(mockGeocodingResult);
+
+    const result = await provider.geocode('Nablus, Palestine', {
+      cache: false,
+    });
+
+    expect(result).toEqual(mockGeocodingResult);
+    expect(cacheSetMock).not.toHaveBeenCalled();
+  });
+
   it('rejects an empty address', async () => {
     const result = provider.geocode('   ');
 
@@ -367,5 +401,70 @@ describe('NominatimGeocodingProvider', () => {
 
     expect(cacheGetMock).not.toHaveBeenCalled();
     expect(httpGetMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty address in candidate search', async () => {
+    await expect(provider.geocodeCandidates('   ')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(cacheGetMock).not.toHaveBeenCalled();
+    expect(httpGetMock).not.toHaveBeenCalled();
+  });
+
+  it('uses the normalized cache entry for candidate search', async () => {
+    cacheGetMock.mockReturnValue(mockGeocodingResult);
+
+    await expect(
+      provider.geocodeCandidates('  Nablus,   Palestine  '),
+    ).resolves.toEqual([mockGeocodingResult]);
+
+    expect(cacheGetMock).toHaveBeenCalledWith('nablus, palestine');
+    expect(httpGetMock).not.toHaveBeenCalled();
+    expect(executeMock).not.toHaveBeenCalled();
+  });
+
+  it('does not cache candidates before they are validated', async () => {
+    const candidates: GeocodingResult[] = [
+      {
+        latitude: 32.1,
+        longitude: 35.2,
+        displayName: 'Candidate A',
+        administrativeAddress: { state: 'Wrong Governorate' },
+      },
+      {
+        latitude: 32.2,
+        longitude: 35.3,
+        displayName: 'Candidate B',
+        administrativeAddress: { state: 'Nablus' },
+      },
+    ];
+
+    (responseParser.parseMany as jest.Mock).mockReturnValue(candidates);
+    httpGetMock.mockResolvedValue(createResponse(mockApiResponse));
+
+    await expect(
+      provider.geocodeCandidates('Nablus, Palestine'),
+    ).resolves.toEqual(candidates);
+
+    expect(cacheSetMock).not.toHaveBeenCalled();
+  });
+
+  it('caches the selected candidate using the normalized address', () => {
+    const selectedCandidate: GeocodingResult = {
+      latitude: 32.2,
+      longitude: 35.3,
+      displayName: 'Candidate B',
+      administrativeAddress: { state: 'Nablus' },
+    };
+
+    provider.cacheSelectedCandidate(
+      '  Nablus,   Palestine  ',
+      selectedCandidate,
+    );
+
+    expect(cacheSetMock).toHaveBeenCalledWith(
+      'nablus, palestine',
+      selectedCandidate,
+    );
   });
 });

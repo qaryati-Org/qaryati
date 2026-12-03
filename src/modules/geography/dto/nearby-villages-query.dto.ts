@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNumber, IsPositive, Max, Min } from 'class-validator';
+import { IsNumber, IsPositive, Max } from 'class-validator';
 
 export class NearbyVillagesQueryDto {
   @ApiPropertyOptional({
@@ -14,7 +14,6 @@ export class NearbyVillagesQueryDto {
   @Type(() => Number)
   @IsNumber()
   @IsPositive()
-  @Min(0)
   @Max(100)
   radius = 10;
 }

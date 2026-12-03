@@ -68,6 +68,65 @@ describe('OpenAPI examples for villages (e2e)', () => {
   });
 
   it.each([
+    ['/api/v1/geography/villages/{id}/geocode', 'post'],
+    ['/api/v1/geography/villages/{id}/nearby', 'get'],
+    ['/api/v1/economic-activities', 'get'],
+    ['/api/v1/economic-activities', 'post'],
+    ['/api/v1/economic-activities/{id}', 'get'],
+    ['/api/v1/economic-activities/{id}', 'patch'],
+    ['/api/v1/economic-activities/{id}', 'delete'],
+    ['/api/v1/economic-activities/{id}/verify', 'post'],
+    ['/api/v1/economic-activities/{id}/reject', 'post'],
+    ['/api/v1/economic-statistics', 'get'],
+    ['/api/v1/economic-statistics', 'post'],
+    ['/api/v1/economic-statistics/{id}', 'get'],
+    ['/api/v1/economic-statistics/{id}', 'patch'],
+    ['/api/v1/economic-statistics/{id}', 'delete'],
+    ['/api/v1/economic-statistics/{id}/verify', 'post'],
+    ['/api/v1/economic-statistics/{id}/reject', 'post'],
+    ['/api/v1/villages/{villageId}/facilities', 'get'],
+    ['/api/v1/villages/{villageId}/facilities', 'post'],
+    ['/api/v1/villages/{villageId}/facilities/{id}', 'get'],
+    ['/api/v1/villages/{villageId}/facilities/{id}', 'patch'],
+    ['/api/v1/villages/{villageId}/facilities/{id}', 'delete'],
+    ['/api/v1/villages/{villageId}/facilities/{id}/verify', 'post'],
+    ['/api/v1/villages/{villageId}/facilities/{id}/reject', 'post'],
+    ['/api/v1/villages/{villageId}/services', 'get'],
+    ['/api/v1/villages/{villageId}/services', 'post'],
+    ['/api/v1/villages/{villageId}/services/{id}', 'get'],
+    ['/api/v1/villages/{villageId}/services/{id}', 'patch'],
+    ['/api/v1/villages/{villageId}/services/{id}', 'delete'],
+    ['/api/v1/villages/{villageId}/services/{id}/verify', 'post'],
+    ['/api/v1/villages/{villageId}/services/{id}/reject', 'post'],
+  ])('%s %s gives documented error bodies', (path, method) => {
+    const responses = operation(path, method).responses;
+    const errorResponses = Object.entries(responses).filter(
+      ([status]) => !status.startsWith('2'),
+    );
+
+    expect(errorResponses.length).toBeGreaterThan(0);
+    for (const [status, response] of errorResponses) {
+      const example = response.content?.['application/json']?.schema
+        ?.example as ErrorExample | undefined;
+      expect({
+        path,
+        method,
+        status,
+        error: example?.error,
+      }).toMatchObject({
+        path,
+        method,
+        status,
+        error: {
+          code: expect.any(String),
+          message: expect.any(String),
+          path: expect.any(String),
+        },
+      });
+    }
+  });
+
+  it.each([
     ['/api/v1/villages', 'VillageResponseDto'],
     ['/api/v1/villages/search', 'VillageSearchResultDto'],
     ['/api/v1/municipalities', 'MunicipalityResponseDto'],

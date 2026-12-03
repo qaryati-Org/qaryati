@@ -29,7 +29,7 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../auth';
-import { CurrentUser, Role, Roles } from '../auth';
+import { apiErrorExample, CurrentUser, Role, Roles } from '../auth';
 import { EconomicStatisticQueryDto } from './dto/economic-statistic-query.dto';
 import { EconomicStatisticResponseDto } from './dto/economic-statistic-response.dto';
 import { CreateEconomicStatisticDto } from './dto/create-economic-statistic.dto';
@@ -37,6 +37,10 @@ import { UpdateEconomicStatisticDto } from './dto/update-economic-statistic.dto'
 import { VerifyEconomicStatisticDto } from './dto/verify-economic-statistic.dto';
 import { RejectEconomicStatisticDto } from './dto/reject-economic-statistic.dto';
 import { EconomicStatisticService } from './economic-statistic.service';
+
+const STATISTICS_PATH = '/api/v1/economic-statistics';
+const EXAMPLE_ID = '00000000-0000-4000-8000-000000000001';
+const statisticPath = (id = EXAMPLE_ID) => `${STATISTICS_PATH}/${id}`;
 
 @ApiTags('economic statistics')
 @Controller('economic-statistics')
@@ -52,10 +56,22 @@ export class EconomicStatisticController {
       'Defaults to VERIFIED records. PENDING and REJECTED records require an EDITOR, VERIFIER, or ADMIN token.',
   })
   @ApiOkResponse({ description: 'Paginated economic statistics returned' })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for unverified records',
-  })
-  @ApiForbiddenResponse({ description: 'Role cannot view unverified records' })
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Authentication required for unverified records',
+      `${STATISTICS_PATH}?status=PENDING`,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role cannot view unverified records',
+      `${STATISTICS_PATH}?status=PENDING`,
+      'FORBIDDEN',
+      'Your role is not allowed to view unverified economic statistics',
+    ),
+  )
   list(
     @Query() query: EconomicStatisticQueryDto,
     @CurrentUser() user?: AuthenticatedUser,
@@ -73,12 +89,38 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid statistic ID' })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for unverified records',
-  })
-  @ApiForbiddenResponse({ description: 'Role cannot view unverified records' })
-  @ApiNotFoundResponse({ description: 'Economic statistic not found' })
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid statistic ID',
+      statisticPath('not-a-uuid'),
+      'BAD_REQUEST',
+      'Validation failed (uuid is expected)',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Authentication required for unverified records',
+      statisticPath(),
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role cannot view unverified records',
+      statisticPath(),
+      'FORBIDDEN',
+      'Your role is not allowed to view unverified economic statistics',
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Economic statistic not found',
+      statisticPath(),
+      'NOT_FOUND',
+      `Economic statistic ${EXAMPLE_ID} not found`,
+    ),
+  )
   findOne(
     @Param('id', new ParseUUIDPipe()) id: string,
     @CurrentUser() user?: AuthenticatedUser,
@@ -90,15 +132,46 @@ export class EconomicStatisticController {
   @Roles(Role.EDITOR, Role.ADMIN)
   @ApiOperation({ summary: 'Create an economic statistic' })
   @ApiCreatedResponse({ type: EconomicStatisticResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid statistic data' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
-  @ApiForbiddenResponse({
-    description: 'Role is not permitted to create statistics',
-  })
-  @ApiConflictResponse({ description: 'Duplicate verified statistic' })
-  @ApiUnprocessableEntityResponse({
-    description: 'Village or source not found',
-  })
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid statistic data',
+      STATISTICS_PATH,
+      'VALIDATION_ERROR',
+      'Request validation failed',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    apiErrorExample(
+      'Missing or invalid access token',
+      STATISTICS_PATH,
+      'UNAUTHORIZED',
+      'Authentication required',
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role is not permitted to create statistics',
+      STATISTICS_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to perform this action',
+    ),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Duplicate verified statistic',
+      STATISTICS_PATH,
+      'CONFLICT',
+      'A verified economic statistic already exists for this village, indicator, and period',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(
+    apiErrorExample(
+      'Village or source not found',
+      STATISTICS_PATH,
+      'UNPROCESSABLE_ENTITY',
+      `Source ${EXAMPLE_ID} does not exist`,
+    ),
+  )
   create(
     @Body() dto: CreateEconomicStatisticDto,
   ): Promise<EconomicStatisticResponseDto> {
@@ -114,14 +187,38 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
-  @ApiConflictResponse({
-    description: 'Only PENDING statistics can be updated',
-  })
-  @ApiBadRequestResponse({ description: 'Invalid statistic ID' })
-  @ApiNotFoundResponse({ description: 'Economic statistic not found' })
-  @ApiUnprocessableEntityResponse({
-    description: 'Invalid reference or period combination',
-  })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Only PENDING statistics can be updated',
+      statisticPath(),
+      'CONFLICT',
+      'Only PENDING economic statistics can be updated',
+    ),
+  )
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid statistic ID',
+      statisticPath('not-a-uuid'),
+      'BAD_REQUEST',
+      'Validation failed (uuid is expected)',
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Economic statistic not found',
+      statisticPath(),
+      'NOT_FOUND',
+      `Economic statistic ${EXAMPLE_ID} not found`,
+    ),
+  )
+  @ApiUnprocessableEntityResponse(
+    apiErrorExample(
+      'Invalid reference or period combination',
+      statisticPath(),
+      'UNPROCESSABLE_ENTITY',
+      `Source ${EXAMPLE_ID} does not exist`,
+    ),
+  )
   update(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateEconomicStatisticDto,
@@ -139,7 +236,14 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiNoContentResponse({ description: 'Economic statistic deleted' })
-  @ApiConflictResponse({ description: 'VERIFIED statistics cannot be deleted' })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'VERIFIED statistics cannot be deleted',
+      statisticPath(),
+      'CONFLICT',
+      'VERIFIED economic statistics cannot be deleted',
+    ),
+  )
   remove(@Param('id', new ParseUUIDPipe()) id: string): Promise<void> {
     return this.service.remove(id);
   }
@@ -154,9 +258,14 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
-  @ApiConflictResponse({
-    description: 'Transition or concurrent update conflict',
-  })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Transition or concurrent update conflict',
+      `${statisticPath()}/verify`,
+      'CONFLICT',
+      'A REJECTED record cannot become VERIFIED',
+    ),
+  )
   verify(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: VerifyEconomicStatisticDto,
@@ -175,9 +284,14 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
-  @ApiConflictResponse({
-    description: 'Transition or concurrent update conflict',
-  })
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Transition or concurrent update conflict',
+      `${statisticPath()}/reject`,
+      'CONFLICT',
+      'A REJECTED record cannot become REJECTED',
+    ),
+  )
   reject(
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: RejectEconomicStatisticDto,

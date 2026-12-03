@@ -31,7 +31,7 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../../auth';
-import { CurrentUser, Role, Roles } from '../../auth';
+import { apiErrorExample, CurrentUser, Role, Roles } from '../../auth';
 import { CreateVillageServiceDto } from './dto/create-village-service.dto';
 import { QueryVillageServicesDto } from './dto/query-village-services.dto';
 import { RejectVillageServiceDto } from './dto/reject-village-service.dto';
@@ -39,6 +39,36 @@ import { UpdateVillageServiceDto } from './dto/update-village-service.dto';
 import { VerifyVillageServiceDto } from './dto/verify-village-service.dto';
 import { VillageServiceResponseDto } from './dto/village-service-response.dto';
 import { VillageServicesService } from './village-services.service';
+
+const EXAMPLE_VILLAGE_ID = '00000000-0000-4000-8000-000000000001';
+const EXAMPLE_SERVICE_ID = '00000000-0000-4000-8000-000000000002';
+const EXAMPLE_SOURCE_ID = '00000000-0000-4000-8000-000000000003';
+const VILLAGE_SERVICES_PATH = `/api/v1/villages/${EXAMPLE_VILLAGE_ID}/services`;
+const villageServicePath = (id = EXAMPLE_SERVICE_ID) =>
+  `${VILLAGE_SERVICES_PATH}/${id}`;
+const badRequestExample = (description: string, path: string) =>
+  apiErrorExample(
+    description,
+    path,
+    'BAD_REQUEST',
+    'Validation failed (uuid is expected)',
+  );
+const validationExample = (description: string, path: string) =>
+  apiErrorExample(
+    description,
+    path,
+    'VALIDATION_ERROR',
+    'Request validation failed',
+  );
+const unauthorizedExample = (description: string, path: string) =>
+  apiErrorExample(description, path, 'UNAUTHORIZED', 'Authentication required');
+const forbiddenExample = (description: string, path: string) =>
+  apiErrorExample(
+    description,
+    path,
+    'FORBIDDEN',
+    'Your role is not allowed to perform this action',
+  );
 
 @ApiTags('village services')
 @ApiExtraModels(VillageServiceResponseDto)
@@ -80,16 +110,34 @@ export class VillageServicesController {
       },
     },
   })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or query parameters',
-  })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for PENDING or REJECTED services',
-  })
-  @ApiForbiddenResponse({
-    description: 'VIEWER role cannot view PENDING or REJECTED services',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
+  @ApiBadRequestResponse(
+    badRequestExample(
+      'Invalid village ID or query parameters',
+      '/api/v1/villages/not-a-uuid/services',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    unauthorizedExample(
+      'Authentication required for PENDING or REJECTED services',
+      VILLAGE_SERVICES_PATH,
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'VIEWER role cannot view PENDING or REJECTED services',
+      VILLAGE_SERVICES_PATH,
+      'FORBIDDEN',
+      'Your role is not allowed to view unverified village services',
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Village not found',
+      VILLAGE_SERVICES_PATH,
+      'NOT_FOUND',
+      `Village ${EXAMPLE_VILLAGE_ID} not found`,
+    ),
+  )
   list(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Query() query: QueryVillageServicesDto,
@@ -109,16 +157,34 @@ export class VillageServicesController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Village service UUID' })
   @ApiOkResponse({ type: VillageServiceResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid village or service ID' })
-  @ApiUnauthorizedResponse({
-    description: 'Authentication required for an unverified village service',
-  })
-  @ApiForbiddenResponse({
-    description: 'Role cannot access an unverified village service',
-  })
-  @ApiNotFoundResponse({
-    description: 'Village or village service not found',
-  })
+  @ApiBadRequestResponse(
+    badRequestExample(
+      'Invalid village or service ID',
+      '/api/v1/villages/not-a-uuid/services/not-a-uuid',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    unauthorizedExample(
+      'Authentication required for an unverified village service',
+      villageServicePath(),
+    ),
+  )
+  @ApiForbiddenResponse(
+    apiErrorExample(
+      'Role cannot access an unverified village service',
+      villageServicePath(),
+      'FORBIDDEN',
+      'Your role is not allowed to view unverified village services',
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Village or village service not found',
+      villageServicePath(),
+      'NOT_FOUND',
+      `Village service ${EXAMPLE_SERVICE_ID} not found for village ${EXAMPLE_VILLAGE_ID}`,
+    ),
+  )
   findOne(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -135,18 +201,48 @@ export class VillageServicesController {
   })
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiCreatedResponse({ type: VillageServiceResponseDto })
-  @ApiBadRequestResponse({
-    description: 'Invalid village ID or village service data',
-  })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
-  @ApiForbiddenResponse({
-    description: 'Role is not permitted to create village services',
-  })
-  @ApiNotFoundResponse({ description: 'Village not found' })
-  @ApiConflictResponse({
-    description: 'Duplicate verified village service identity',
-  })
-  @ApiUnprocessableEntityResponse({ description: 'Source not found' })
+  @ApiBadRequestResponse(
+    validationExample(
+      'Invalid village ID or village service data',
+      VILLAGE_SERVICES_PATH,
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    unauthorizedExample(
+      'Missing or invalid access token',
+      VILLAGE_SERVICES_PATH,
+    ),
+  )
+  @ApiForbiddenResponse(
+    forbiddenExample(
+      'Role is not permitted to create village services',
+      VILLAGE_SERVICES_PATH,
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Village not found',
+      VILLAGE_SERVICES_PATH,
+      'NOT_FOUND',
+      `Village ${EXAMPLE_VILLAGE_ID} not found`,
+    ),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Duplicate verified village service identity',
+      VILLAGE_SERVICES_PATH,
+      'CONFLICT',
+      'A verified village service already exists for this village and service type',
+    ),
+  )
+  @ApiUnprocessableEntityResponse(
+    apiErrorExample(
+      'Source not found',
+      VILLAGE_SERVICES_PATH,
+      'UNPROCESSABLE_ENTITY',
+      `Source ${EXAMPLE_SOURCE_ID} does not exist`,
+    ),
+  )
   create(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Body() dto: CreateVillageServiceDto,
@@ -163,19 +259,40 @@ export class VillageServicesController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Village service UUID' })
   @ApiOkResponse({ type: VillageServiceResponseDto })
-  @ApiBadRequestResponse({
-    description: 'Invalid IDs or village service data',
-  })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
-  @ApiForbiddenResponse({
-    description: 'Role is not permitted to update village services',
-  })
-  @ApiNotFoundResponse({
-    description: 'Village or village service not found',
-  })
-  @ApiConflictResponse({
-    description: 'Only PENDING village services can be edited',
-  })
+  @ApiBadRequestResponse(
+    validationExample(
+      'Invalid IDs or village service data',
+      villageServicePath(),
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    unauthorizedExample(
+      'Missing or invalid access token',
+      villageServicePath(),
+    ),
+  )
+  @ApiForbiddenResponse(
+    forbiddenExample(
+      'Role is not permitted to update village services',
+      villageServicePath(),
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Village or village service not found',
+      villageServicePath(),
+      'NOT_FOUND',
+      `Village service ${EXAMPLE_SERVICE_ID} not found for village ${EXAMPLE_VILLAGE_ID}`,
+    ),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'Only PENDING village services can be edited',
+      villageServicePath(),
+      'CONFLICT',
+      'Only PENDING village services can be updated',
+    ),
+  )
   update(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -193,17 +310,40 @@ export class VillageServicesController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Village service UUID' })
   @ApiNoContentResponse({ description: 'Village service deleted' })
-  @ApiBadRequestResponse({ description: 'Invalid village or service ID' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
-  @ApiForbiddenResponse({
-    description: 'Only ADMIN can delete village services',
-  })
-  @ApiNotFoundResponse({
-    description: 'Village or village service not found',
-  })
-  @ApiConflictResponse({
-    description: 'VERIFIED village services cannot be deleted',
-  })
+  @ApiBadRequestResponse(
+    badRequestExample(
+      'Invalid village or service ID',
+      '/api/v1/villages/not-a-uuid/services/not-a-uuid',
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    unauthorizedExample(
+      'Missing or invalid access token',
+      villageServicePath(),
+    ),
+  )
+  @ApiForbiddenResponse(
+    forbiddenExample(
+      'Only ADMIN can delete village services',
+      villageServicePath(),
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Village or village service not found',
+      villageServicePath(),
+      'NOT_FOUND',
+      `Village service ${EXAMPLE_SERVICE_ID} not found for village ${EXAMPLE_VILLAGE_ID}`,
+    ),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'VERIFIED village services cannot be deleted',
+      villageServicePath(),
+      'CONFLICT',
+      'VERIFIED village services cannot be deleted',
+    ),
+  )
   remove(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -222,15 +362,40 @@ export class VillageServicesController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Village service UUID' })
   @ApiOkResponse({ type: VillageServiceResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or review note' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({
-    description: 'Village or village service not found',
-  })
-  @ApiConflictResponse({
-    description: 'The village service cannot transition to VERIFIED',
-  })
+  @ApiBadRequestResponse(
+    validationExample(
+      'Invalid IDs or review note',
+      `${villageServicePath()}/verify`,
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    unauthorizedExample(
+      'Missing or invalid access token',
+      `${villageServicePath()}/verify`,
+    ),
+  )
+  @ApiForbiddenResponse(
+    forbiddenExample(
+      'Reviewer role is not permitted',
+      `${villageServicePath()}/verify`,
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Village or village service not found',
+      `${villageServicePath()}/verify`,
+      'NOT_FOUND',
+      `Village service ${EXAMPLE_SERVICE_ID} not found for village ${EXAMPLE_VILLAGE_ID}`,
+    ),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The village service cannot transition to VERIFIED',
+      `${villageServicePath()}/verify`,
+      'CONFLICT',
+      'A REJECTED record cannot become VERIFIED',
+    ),
+  )
   verify(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,
@@ -256,15 +421,40 @@ export class VillageServicesController {
   @ApiParam({ name: 'villageId', type: String, description: 'Village UUID' })
   @ApiParam({ name: 'id', type: String, description: 'Village service UUID' })
   @ApiOkResponse({ type: VillageServiceResponseDto })
-  @ApiBadRequestResponse({ description: 'Invalid IDs or rejection note' })
-  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
-  @ApiForbiddenResponse({ description: 'Reviewer role is not permitted' })
-  @ApiNotFoundResponse({
-    description: 'Village or village service not found',
-  })
-  @ApiConflictResponse({
-    description: 'The village service cannot transition to REJECTED',
-  })
+  @ApiBadRequestResponse(
+    validationExample(
+      'Invalid IDs or rejection note',
+      `${villageServicePath()}/reject`,
+    ),
+  )
+  @ApiUnauthorizedResponse(
+    unauthorizedExample(
+      'Missing or invalid access token',
+      `${villageServicePath()}/reject`,
+    ),
+  )
+  @ApiForbiddenResponse(
+    forbiddenExample(
+      'Reviewer role is not permitted',
+      `${villageServicePath()}/reject`,
+    ),
+  )
+  @ApiNotFoundResponse(
+    apiErrorExample(
+      'Village or village service not found',
+      `${villageServicePath()}/reject`,
+      'NOT_FOUND',
+      `Village service ${EXAMPLE_SERVICE_ID} not found for village ${EXAMPLE_VILLAGE_ID}`,
+    ),
+  )
+  @ApiConflictResponse(
+    apiErrorExample(
+      'The village service cannot transition to REJECTED',
+      `${villageServicePath()}/reject`,
+      'CONFLICT',
+      'A REJECTED record cannot become REJECTED',
+    ),
+  )
   reject(
     @Param('villageId', new ParseUUIDPipe()) villageId: string,
     @Param('id', new ParseUUIDPipe()) id: string,

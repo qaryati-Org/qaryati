@@ -180,6 +180,11 @@ sequenceDiagram
 - **Errors:** every error, including unexpected ones, gets the same JSON shape
   ([README → API conventions](../README.md#api-conventions)). Details of
   `500` errors are logged but not returned to the client.
+- **OpenAPI errors:** Swagger documents error examples in the shared API error
+  response structure. The
+  [`openapi-village-examples.e2e-spec.ts`](../test/openapi-village-examples.e2e-spec.ts)
+  test validates this structure across covered endpoint operations, including
+  `error.code`, `error.message`, and `error.path`.
 - **Tracing:** the correlation id is in the response header, every log line
   and every error body, so one request can be followed end to end.
 - **Logging:** bodies and headers are never logged, so passwords and tokens

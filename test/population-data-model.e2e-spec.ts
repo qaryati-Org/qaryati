@@ -225,12 +225,12 @@ describe('population_records data model (e2e)', () => {
     );
     await expect(
       ds.query(`DELETE FROM sources WHERE id = $1`, [sourceId]),
-    ).rejects.toMatchObject({ code: '23503' });
+    ).rejects.toMatchObject({ code: '23001' });
     await expect(
       ds.query(`DELETE FROM villages WHERE id = $1`, [villageId]),
-    ).rejects.toMatchObject({ code: '23503' });
+    ).rejects.toMatchObject({ code: '23001' });
     await expect(
       ds.query(`DELETE FROM users WHERE id = $1`, [reviewerId]),
-    ).rejects.toMatchObject({ code: '23503' });
+    ).rejects.toMatchObject({ code: '23001' });
   });
 });

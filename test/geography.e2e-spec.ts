@@ -277,6 +277,7 @@ describe('Geography endpoints (e2e)', () => {
     expect(geocodeMock).toHaveBeenCalledTimes(1);
     expect(geocodeMock).toHaveBeenCalledWith(
       `${villages.success.nameEn}, ${governorateNameEn}, Palestine`,
+      { cache: false },
     );
     await expect(readCoordinates(villages.success.id)).resolves.toEqual({
       latitude: 32.2211,
@@ -298,6 +299,7 @@ describe('Geography endpoints (e2e)', () => {
     expect(geocodeMock).toHaveBeenCalledTimes(1);
     expect(geocodeMock).toHaveBeenCalledWith(
       `${arabicFallbackName}, ${governorateNameEn}, Palestine`,
+      { cache: false },
     );
   });
 
@@ -352,6 +354,7 @@ describe('Geography endpoints (e2e)', () => {
     expect(response.body.error.code).toBe('UNPROCESSABLE_ENTITY');
     expect(geocodeMock).toHaveBeenCalledWith(
       `${villages.unresolved.nameEn}, ${governorateNameEn}, Palestine`,
+      { cache: false },
     );
     await expect(readCoordinates(villages.unresolved.id)).resolves.toEqual({
       latitude: null,
@@ -374,6 +377,7 @@ describe('Geography endpoints (e2e)', () => {
     });
     expect(geocodeMock).toHaveBeenCalledWith(
       `${villages.providerError.nameEn}, ${governorateNameEn}, Palestine`,
+      { cache: false },
     );
     await expect(readCoordinates(villages.providerError.id)).resolves.toEqual({
       latitude: null,

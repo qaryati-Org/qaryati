@@ -280,19 +280,19 @@ describe('landmarks data model (e2e)', () => {
     await expect(
       db().query('DELETE FROM villages WHERE id = $1', [fixtureIds.village]),
     ).rejects.toMatchObject({
-      code: '23503',
+      code: '23001',
       constraint: 'landmarks_village_id_fkey',
     });
     await expect(
       db().query('DELETE FROM sources WHERE id = $1', [fixtureIds.sources[0]]),
     ).rejects.toMatchObject({
-      code: '23503',
+      code: '23001',
       constraint: 'landmarks_source_id_fkey',
     });
     await expect(
       db().query('DELETE FROM users WHERE id = $1', [reviewerId]),
     ).rejects.toMatchObject({
-      code: '23503',
+      code: '23001',
       constraint: 'landmarks_reviewed_by_id_fkey',
     });
     await expect(

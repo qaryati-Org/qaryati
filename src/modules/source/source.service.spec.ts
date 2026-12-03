@@ -202,16 +202,19 @@ describe('SourceService', () => {
       expect(repo.remove).toHaveBeenCalledWith(source);
     });
 
-    it('throws ConflictException when another record references the source', async () => {
-      repo.findOneBy.mockResolvedValue(sourceRow());
-      repo.remove.mockRejectedValue(
-        new QueryFailedError('DELETE', [], pgError('23503')),
-      );
+    it.each(['23503', '23001'])(
+      'throws ConflictException for PostgreSQL constraint code %s when another record references the source',
+      async (code) => {
+        repo.findOneBy.mockResolvedValue(sourceRow());
+        repo.remove.mockRejectedValue(
+          new QueryFailedError('DELETE', [], pgError(code)),
+        );
 
-      await expect(service.remove('source-1')).rejects.toBeInstanceOf(
-        ConflictException,
-      );
-    });
+        await expect(service.remove('source-1')).rejects.toBeInstanceOf(
+          ConflictException,
+        );
+      },
+    );
 
     it('rethrows unrelated database errors unchanged', async () => {
       const failure = new QueryFailedError('DELETE', [], pgError('08006'));

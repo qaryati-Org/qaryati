@@ -41,6 +41,7 @@ describe('GeographyService', () => {
   let geocodingProvider: jest.Mocked<GeocodingProvider>;
   let geocodeMock: jest.Mock;
   let geocodeCandidatesMock: jest.Mock;
+  let cacheSelectedCandidateMock: jest.Mock;
   let moduleRef: TestingModule;
 
   beforeEach(async () => {
@@ -53,10 +54,12 @@ describe('GeographyService', () => {
 
     geocodeMock = jest.fn();
     geocodeCandidatesMock = jest.fn();
+    cacheSelectedCandidateMock = jest.fn();
 
     geocodingProvider = {
       geocode: geocodeMock,
       geocodeCandidates: geocodeCandidatesMock,
+      cacheSelectedCandidate: cacheSelectedCandidateMock,
     };
 
     geocodeCandidatesMock.mockResolvedValue([]);
@@ -237,6 +240,14 @@ describe('GeographyService', () => {
       firstCandidate.latitude,
       firstCandidate.longitude,
     );
+    expect(cacheSelectedCandidateMock).toHaveBeenCalledWith(
+      'Burqa, Nablus, Palestine',
+      firstCandidate,
+    );
+    expect(cacheSelectedCandidateMock).not.toHaveBeenCalledWith(
+      'Burqa, Nablus, Palestine',
+      secondCandidate,
+    );
   });
 
   it('rejects candidates with missing administrative data when display text does not match', async () => {
@@ -253,6 +264,8 @@ describe('GeographyService', () => {
     await expect(service.geocodeVillage(VILLAGE_ID)).rejects.toBeInstanceOf(
       UnprocessableEntityException,
     );
+    expect(cacheSelectedCandidateMock).not.toHaveBeenCalled();
+    expect(villageService.setCoordinatesIfNull).not.toHaveBeenCalled();
   });
 
   it('rejects villages that already have both coordinates', async () => {

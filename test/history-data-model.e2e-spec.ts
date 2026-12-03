@@ -234,19 +234,19 @@ describe('history_records data model (e2e)', () => {
         fixtureIds.villages[0],
       ]),
     ).rejects.toMatchObject({
-      code: '23503',
+      code: '23001',
       constraint: 'history_records_village_id_fkey',
     });
     await expect(
       db().query('DELETE FROM sources WHERE id = $1', [fixtureIds.sources[0]]),
     ).rejects.toMatchObject({
-      code: '23503',
+      code: '23001',
       constraint: 'history_records_source_id_fkey',
     });
     await expect(
       db().query('DELETE FROM users WHERE id = $1', [reviewerId]),
     ).rejects.toMatchObject({
-      code: '23503',
+      code: '23001',
       constraint: 'history_records_reviewed_by_id_fkey',
     });
 

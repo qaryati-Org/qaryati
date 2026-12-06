@@ -9,9 +9,20 @@ Stack: **NestJS (TypeScript) · PostgreSQL 16 · TypeORM · Docker**.
 ## Quick start
 
 ```bash
-cp .env.example .env          # then set DB_PASSWORD
+cp .env.example .env          # then set DB_PASSWORD, ADMIN_EMAIL and ADMIN_PASSWORD
 docker compose up -d --build  # API on :3000, Postgres on :5433
+npm ci && npm run seed        # load the 116 real villages (safe to re-run)
 ```
+
+- In `.env`, uncomment `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12
+  characters) before starting. The API creates this admin on startup, so you
+  can log in and use every endpoint.
+- A new database has the 16 governorates but no villages until
+  `npm run seed` runs. Run it once the health check below answers `ok` (the
+  API creates the tables on startup). The seed reads the same `.env` and
+  connects to Postgres on `localhost:5433`.
+- To use another host port for the API, change `PORT` in `.env`; inside
+  Docker the API always listens on 3000.
 
 - Health: <http://localhost:3000/api/v1/health>
 - Swagger UI: <http://localhost:3000/api/docs>

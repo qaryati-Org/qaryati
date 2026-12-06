@@ -1,9 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   IsUUID,
   Max,
@@ -41,6 +43,12 @@ export class VillageCoordinatesPairConstraint implements ValidatorConstraintInte
 
 export const NAME_MAX_LENGTH = 150;
 export const NAME_ORIGIN_MAX_LENGTH = 2000;
+export const LOCATION_DESCRIPTION_MAX_LENGTH = 2000;
+// Elevation uses the same range as chk_villages_elevation. The database only
+// requires a positive area; the API also rejects implausibly large values.
+export const ELEVATION_MIN_M = -500;
+export const ELEVATION_MAX_M = 2000;
+export const AREA_MAX_KM2 = 1000;
 
 export class CreateVillageDto {
   @ApiProperty({ maxLength: NAME_MAX_LENGTH, example: 'برقة' })
@@ -101,6 +109,50 @@ export class CreateVillageDto {
   @Max(180)
   @Validate(VillageCoordinatesPairConstraint)
   longitude?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    maxLength: LOCATION_DESCRIPTION_MAX_LENGTH,
+    description:
+      'Where the village lies relative to nearby cities, villages and landforms',
+    example: 'On a hilltop north-west of the city of Nablus',
+  })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(LOCATION_DESCRIPTION_MAX_LENGTH)
+  locationDescription?: string | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: ELEVATION_MIN_M,
+    maximum: ELEVATION_MAX_M,
+    description: 'Elevation in metres above sea level (negative below it)',
+    example: 570,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(ELEVATION_MIN_M)
+  @Max(ELEVATION_MAX_M)
+  elevationM?: number | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    exclusiveMinimum: true,
+    minimum: 0,
+    maximum: AREA_MAX_KM2,
+    description: 'Land area in square kilometres',
+    example: 18.5,
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @IsPositive()
+  @Max(AREA_MAX_KM2)
+  areaKm2?: number | null;
 
   @ApiProperty({ format: 'uuid' })
   @IsUUID()

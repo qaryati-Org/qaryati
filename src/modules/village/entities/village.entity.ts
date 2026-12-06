@@ -29,6 +29,11 @@ import { Municipality } from './municipality.entity';
     )
   )`,
 )
+@Check(
+  'chk_villages_elevation',
+  `"elevation_m" IS NULL OR "elevation_m" BETWEEN -500 AND 2000`,
+)
+@Check('chk_villages_area', `"area_km2" IS NULL OR "area_km2" > 0`)
 export class Village extends BaseEntity {
   @Column({ name: 'name_ar', length: 150 })
   nameAr!: string;
@@ -45,6 +50,21 @@ export class Village extends BaseEntity {
 
   @Column({ name: 'longitude', type: 'double precision', nullable: true })
   longitude!: number | null;
+
+  // Structured location details, filled in when a reliable source has them.
+  // Free text for the position relative to nearby places and landforms.
+  @Column({ name: 'location_description', type: 'text', nullable: true })
+  locationDescription!: string | null;
+
+  // Metres above sea level. Negative near the Dead Sea (lowest point on land
+  // is about -430 m); the range check only rejects impossible values.
+  @Column({ name: 'elevation_m', type: 'integer', nullable: true })
+  elevationM!: number | null;
+
+  // Land area in square kilometres. double precision so the API returns a
+  // number (numeric would come back from the driver as a string).
+  @Column({ name: 'area_km2', type: 'double precision', nullable: true })
+  areaKm2!: number | null;
 
   @ManyToOne(() => Governorate, (g) => g.villages, {
     nullable: false,

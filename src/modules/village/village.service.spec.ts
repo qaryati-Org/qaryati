@@ -91,9 +91,30 @@ describe('VillageService (writes)', () => {
         nameOrigin: null,
         latitude: null,
         longitude: null,
+        locationDescription: null,
+        elevationM: null,
+        areaKm2: null,
         governorateId: NABLUS,
         municipalityId: null,
       });
+    });
+
+    it('saves supplied location details', async () => {
+      await service.create({
+        nameAr: 'برقة',
+        governorateId: NABLUS,
+        locationDescription: 'North-west of Nablus',
+        elevationM: 570,
+        areaKm2: 18.5,
+      });
+
+      expect(villages.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          locationDescription: 'North-west of Nablus',
+          elevationM: 570,
+          areaKm2: 18.5,
+        }),
+      );
     });
 
     it('saves supplied coordinates', async () => {
@@ -195,6 +216,26 @@ describe('VillageService (writes)', () => {
 
       expect(villages.save).toHaveBeenCalledWith(
         expect.objectContaining({ nameEn: null, municipalityId: null }),
+      );
+    });
+
+    it('updates location details, keeps the ones not sent, and clears with null', async () => {
+      villages.findOneBy.mockResolvedValue(
+        stored({
+          locationDescription: 'North-west of Nablus',
+          elevationM: 570,
+          areaKm2: 18.5,
+        }),
+      );
+
+      await service.update('v-1', { elevationM: 600, areaKm2: null });
+
+      expect(villages.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          locationDescription: 'North-west of Nablus',
+          elevationM: 600,
+          areaKm2: null,
+        }),
       );
     });
 

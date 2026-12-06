@@ -189,6 +189,9 @@ export class VillageService {
       nameOrigin: dto.nameOrigin ?? null,
       latitude: dto.latitude ?? null,
       longitude: dto.longitude ?? null,
+      locationDescription: dto.locationDescription ?? null,
+      elevationM: dto.elevationM ?? null,
+      areaKm2: dto.areaKm2 ?? null,
       governorateId: dto.governorateId,
       municipalityId,
     });
@@ -242,6 +245,11 @@ export class VillageService {
     if (dto.nameOrigin !== undefined) village.nameOrigin = dto.nameOrigin;
     if (dto.latitude !== undefined) village.latitude = dto.latitude;
     if (dto.longitude !== undefined) village.longitude = dto.longitude;
+    if (dto.locationDescription !== undefined) {
+      village.locationDescription = dto.locationDescription;
+    }
+    if (dto.elevationM !== undefined) village.elevationM = dto.elevationM;
+    if (dto.areaKm2 !== undefined) village.areaKm2 = dto.areaKm2;
     village.governorateId = governorateId;
     village.municipalityId = municipalityId;
 

@@ -6,6 +6,46 @@ population history, history and heritage, local economy and facilities.
 
 Stack: **NestJS (TypeScript) · PostgreSQL 16 · TypeORM · Docker**.
 
+**Public API documentation (API-Dog): <https://5r4b2l6mhx.apidog.io>**:
+all 84 endpoints with request bodies, auth and example responses, including
+errors.
+
+## Features
+
+- **Villages**: Arabic and English names, alternative spellings and
+  historical names, governorate and municipality, coordinates, location
+  description, elevation and land area.
+- **Search**: one query over Arabic, English and alternative names, ranked by
+  relevance and tolerant of spelling differences (PostgreSQL trigram indexes).
+- **Village knowledge**: population records, history, landmarks, cultural
+  traits, economic activities and statistics, facilities and village
+  services, each linked to the **sources** it comes from.
+- **Verification workflow**: contributed facts start as `PENDING` and are
+  verified or rejected by a `VERIFIER`. Conflicting values from different
+  sources are kept side by side, never overwritten.
+- **Geography**: geocode a village through OpenStreetMap Nominatim (with
+  timeout, retry, rate limit and cache) and find villages within a radius.
+- **Security**: JWT access and refresh tokens, roles (`VIEWER`, `EDITOR`,
+  `VERIFIER`, `ADMIN`), login rate limiting and one error format for every
+  endpoint.
+- **Audit log**: database triggers record every insert, update and delete,
+  with who made it and the values before and after.
+
+### Beyond the original proposal
+
+- Relevance-ranked, typo-tolerant search with trigram indexes, measured with
+  k6 load tests (about 22× faster at p95 on 50,000 villages).
+- Database-trigger audit log that also covers raw SQL writes.
+- Verification workflow with side-by-side conflicting records and population
+  conflict reports.
+- Nearby-villages search by radius.
+- Village location details: description, elevation and land area, checked by
+  database constraints.
+- Performance test suite (k6) for search, heritage lists and authenticated
+  writes, with before/after results.
+- CI pipeline that runs lint, type checks, the build, unit and e2e tests
+  against a real PostgreSQL, and a Docker image build on every push and pull request.
+
 ## Quick start
 
 ```bash
@@ -219,6 +259,33 @@ Details: [docs/audit.md](docs/audit.md). Design decision:
 Facilities and Village Services are documented together in
 [docs/facilities.md](docs/facilities.md). Both subdomains are owned by the
 single Facilities NestJS module.
+
+## Documentation
+
+| Topic                       | Document                                                                                                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Architecture                | [docs/architecture.md](docs/architecture.md)                                                                                                               |
+| Database ERD                | [docs/erd.md](docs/erd.md)                                                                                                                                 |
+| Authentication and security | [docs/auth.md](docs/auth.md)                                                                                                                               |
+| Audit log                   | [docs/audit.md](docs/audit.md)                                                                                                                             |
+| Sources and provenance      | [docs/sources.md](docs/sources.md)                                                                                                                         |
+| Population                  | [docs/population.md](docs/population.md)                                                                                                                   |
+| History                     | [docs/history.md](docs/history.md)                                                                                                                         |
+| Landmarks                   | [docs/landmarks.md](docs/landmarks.md)                                                                                                                     |
+| Cultural traits             | [docs/cultural-traits.md](docs/cultural-traits.md)                                                                                                         |
+| Geography                   | [docs/geography.md](docs/geography.md)                                                                                                                     |
+| External API (geocoding)    | [docs/geocoding.md](docs/geocoding.md)                                                                                                                     |
+| Economy                     | [docs/economy.md](docs/economy.md)                                                                                                                         |
+| Facilities and services     | [docs/facilities.md](docs/facilities.md)                                                                                                                   |
+| Performance results         | [search](docs/performance/search.md) · [heritage](docs/performance/heritage.md) · [writes](docs/performance/write.md) · [audit](docs/performance/audit.md) |
+
+Architecture decision records:
+
+- [ADR-001: Modular monolith](docs/adr/001-modular-monolith.md)
+- [ADR-002: Authentication and token strategy](docs/adr/002-auth-and-token-strategy.md)
+- [ADR-003: Conflict handling and data provenance](docs/adr/003-conflict-handling-and-provenance.md)
+- [ADR-004: Geocoding caching strategy](docs/adr/004-geocoding-caching-strategy.md)
+- [ADR-005: Audit log with database triggers](docs/adr/005-audit-log-with-database-triggers.md)
 
 ## Team
 

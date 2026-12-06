@@ -21,6 +21,9 @@ const villageResponse = (
   nameOrigin: null,
   latitude: null,
   longitude: null,
+  locationDescription: null,
+  elevationM: null,
+  areaKm2: null,
   governorate: {
     id: '00000000-0000-4000-8000-000000000002',
     nameAr: 'نابلس',

@@ -26,6 +26,11 @@ erDiagram
         uuid governorate_id FK
         uuid municipality_id FK
         text name_origin
+        float8 latitude
+        float8 longitude
+        text location_description
+        integer elevation_m
+        float8 area_km2
     }
 
     village_names {
@@ -227,7 +232,9 @@ erDiagram
 Where present, repetitive `created_at` and `updated_at` columns are omitted.
 `refresh_tokens` and `audit_logs` have `created_at` but no `updated_at`.
 Optional scalar columns are `municipalities.name_en`;
-`villages.name_en` and `name_origin`; `village_names.period` and `note`;
+`villages.name_en`, `name_origin`, `latitude`, `longitude`,
+`location_description`, `elevation_m`, and `area_km2`;
+`village_names.period` and `note`;
 `economic_activities.description`; `economic_statistics.period_number` and
 `description`; `facilities.description`, `address`, `latitude`, and
 `longitude`; `village_services.coverage`, `quality`, and `description`;
@@ -252,6 +259,13 @@ triggers populate it.
   the composite foreign key `(municipality_id, governorate_id)` requires that
   Municipality to belong to the same Governorate. Municipalities also have a
   unique `(id, governorate_id)` key referenced by this foreign key.
+- Village coordinates are both null or both set and within latitude/longitude
+  bounds (`chk_villages_coordinates`).
+- Location details are optional because reliable values are not known for
+  every village. When set, `elevation_m` is between -500 and 2000 metres (the
+  Dead Sea shore is about -430 m) and `area_km2` is positive
+  (`chk_villages_elevation`, `chk_villages_area`). The API also rejects an
+  area above 1000 km² and an elevation that is not a whole number of metres.
 
 ### Sources and Users
 
@@ -286,8 +300,7 @@ triggers populate it.
 
 ### Population
 
-- `value` cannot be negative, and `reference_year` must be between 1 and
-  2100.
+- `value` cannot be negative, and `reference_year` must be between 1 and 2100.
 - `(village_id, reference_year, value, source_id)` is unique.
 - A partial unique index allows at most one VERIFIED record per
   `(village_id, reference_year)`.

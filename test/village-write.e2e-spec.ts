@@ -313,6 +313,83 @@ describe('Village write endpoints (e2e)', () => {
     });
   });
 
+  describe('location details', () => {
+    const details = {
+      locationDescription: 'On a hilltop north-west of the city of Nablus',
+      elevationM: 570,
+      areaKm2: 18.5,
+    };
+
+    it('creates, reads, updates and clears the location details', async () => {
+      const created = await createVillage({
+        nameAr: `${PREFIX} موقع`,
+        governorateId: nablusId,
+        ...details,
+      });
+      expect(created).toMatchObject(details);
+
+      const read = await http()
+        .get(`/api/v1/villages/${created.id}`)
+        .expect(200);
+      expect(read.body).toMatchObject(details);
+
+      const updated = await http()
+        .patch(`/api/v1/villages/${created.id}`)
+        .send({ elevationM: -260, areaKm2: null })
+        .expect(200);
+      expect(updated.body).toMatchObject({
+        locationDescription: details.locationDescription,
+        elevationM: -260,
+        areaKm2: null,
+      });
+    });
+
+    it('returns nulls for a village without location details', async () => {
+      const created = await createVillage({
+        nameAr: `${PREFIX} بلا موقع`,
+        governorateId: nablusId,
+      });
+
+      expect(created).toMatchObject({
+        locationDescription: null,
+        elevationM: null,
+        areaKm2: null,
+      });
+    });
+
+    it('returns 400 with field details for impossible values', async () => {
+      const res = await http()
+        .post('/api/v1/villages')
+        .send({
+          nameAr: `${PREFIX} خطأ`,
+          governorateId: nablusId,
+          elevationM: 9000,
+          areaKm2: 0,
+        })
+        .expect(400);
+
+      expect(res.body.error.code).toBe('VALIDATION_ERROR');
+      expect(
+        (res.body.error.details as { field: string }[]).map((d) => d.field),
+      ).toEqual(expect.arrayContaining(['elevationM', 'areaKm2']));
+    });
+
+    it('enforces the same limits in the database', async () => {
+      const [{ id }] = await ds.query(
+        `INSERT INTO villages (name_ar, governorate_id)
+         VALUES ('${PREFIX} قيد', $1) RETURNING id`,
+        [nablusId],
+      );
+
+      await expect(
+        ds.query(`UPDATE villages SET elevation_m = 2001 WHERE id = $1`, [id]),
+      ).rejects.toMatchObject({ constraint: 'chk_villages_elevation' });
+      await expect(
+        ds.query(`UPDATE villages SET area_km2 = 0 WHERE id = $1`, [id]),
+      ).rejects.toMatchObject({ constraint: 'chk_villages_area' });
+    });
+  });
+
   describe('DELETE /api/v1/villages/:id', () => {
     it('deletes a village without related records', async () => {
       const village = await createVillage({

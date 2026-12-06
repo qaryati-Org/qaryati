@@ -103,6 +103,21 @@ through `90` and longitude `-180` through `180`. See the
 [Geocoding data flow](geocoding.md) for how coordinates are obtained and
 persisted.
 
+The `1796557798987-AddVillageLocationDetails` migration adds a structured
+description of the village location next to the coordinates:
+
+| Column                 | PostgreSQL type    | Use                                                                   |
+| ---------------------- | ------------------ | --------------------------------------------------------------------- |
+| `location_description` | `text`             | Position relative to nearby cities, villages and landforms.           |
+| `elevation_m`          | `integer`          | Metres above sea level; `chk_villages_elevation` allows -500 to 2000. |
+| `area_km2`             | `double precision` | Land area; `chk_villages_area` requires a positive value.             |
+
+All three are nullable: the specification asks for elevation and land area
+only "when reliable data is available", so an unknown value stays null instead
+of being guessed. They are written through the normal village create and
+update endpoints (EDITOR or ADMIN), are part of every village response, and
+are recorded by the village audit trigger like any other column.
+
 ## D. Geographic business rules
 
 ### Coordinates

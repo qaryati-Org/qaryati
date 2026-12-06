@@ -35,6 +35,28 @@ export class VillageResponseDto {
     example: null,
   })
   longitude!: number | null;
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description:
+      'Where the village lies relative to nearby cities, villages and landforms',
+    example: null,
+  })
+  locationDescription!: string | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Elevation in metres above sea level',
+    example: null,
+  })
+  elevationM!: number | null;
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description: 'Land area in square kilometres',
+    example: null,
+  })
+  areaKm2!: number | null;
   @ApiProperty({ type: GovernorateResponseDto })
   governorate!: GovernorateResponseDto;
   @ApiProperty({ type: MunicipalitySummaryDto, nullable: true })
@@ -48,6 +70,9 @@ export class VillageResponseDto {
       nameOrigin: village.nameOrigin,
       latitude: village.latitude,
       longitude: village.longitude,
+      locationDescription: village.locationDescription,
+      elevationM: village.elevationM,
+      areaKm2: village.areaKm2,
       governorate: GovernorateResponseDto.from(village.governorate),
       municipality: village.municipality
         ? MunicipalitySummaryDto.from(village.municipality)

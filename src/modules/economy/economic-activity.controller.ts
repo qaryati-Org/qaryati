@@ -29,7 +29,13 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../auth';
-import { apiErrorExample, CurrentUser, Role, Roles } from '../auth';
+import {
+  ApiAuthErrors,
+  apiErrorExample,
+  CurrentUser,
+  Role,
+  Roles,
+} from '../auth';
 import { EconomicActivityQueryDto } from './dto/economic-activity-query.dto';
 import { EconomicActivityResponseDto } from './dto/economic-activity-response.dto';
 import { CreateEconomicActivityDto } from './dto/create-economic-activity.dto';
@@ -41,6 +47,20 @@ import { EconomicActivityService } from './economic-activity.service';
 const ACTIVITIES_PATH = '/api/v1/economic-activities';
 const EXAMPLE_ID = '00000000-0000-4000-8000-000000000001';
 const activityPath = (id = EXAMPLE_ID) => `${ACTIVITIES_PATH}/${id}`;
+const invalidIdExample = (suffix = '') =>
+  apiErrorExample(
+    'Invalid activity ID',
+    `${activityPath('not-a-uuid')}${suffix}`,
+    'BAD_REQUEST',
+    'Validation failed (uuid is expected)',
+  );
+const notFoundExample = (suffix = '') =>
+  apiErrorExample(
+    'Economic activity not found',
+    `${activityPath()}${suffix}`,
+    'NOT_FOUND',
+    `Economic activity ${EXAMPLE_ID} not found`,
+  );
 
 @ApiTags('economic activities')
 @Controller('economic-activities')
@@ -179,6 +199,7 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Update a pending economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiOkResponse({ type: EconomicActivityResponseDto })
+  @ApiAuthErrors(activityPath(), 'EDITOR or ADMIN')
   @ApiConflictResponse(
     apiErrorExample(
       'Only PENDING activities can be updated',
@@ -224,6 +245,9 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Delete a pending or rejected economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiNoContentResponse({ description: 'Economic activity deleted' })
+  @ApiBadRequestResponse(invalidIdExample())
+  @ApiAuthErrors(activityPath(), 'ADMIN')
+  @ApiNotFoundResponse(notFoundExample())
   @ApiConflictResponse(
     apiErrorExample(
       'VERIFIED activities cannot be deleted',
@@ -242,6 +266,9 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Verify an economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiOkResponse({ type: EconomicActivityResponseDto })
+  @ApiBadRequestResponse(invalidIdExample('/verify'))
+  @ApiAuthErrors(`${activityPath()}/verify`, 'VERIFIER or ADMIN')
+  @ApiNotFoundResponse(notFoundExample('/verify'))
   @ApiConflictResponse(
     apiErrorExample(
       'Transition or concurrent update conflict',
@@ -264,6 +291,22 @@ export class EconomicActivityController {
   @ApiOperation({ summary: 'Reject an economic activity' })
   @ApiParam({ name: 'id', type: String, description: 'Economic activity UUID' })
   @ApiOkResponse({ type: EconomicActivityResponseDto })
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid activity ID or missing rejection note',
+      `${activityPath()}/reject`,
+      'VALIDATION_ERROR',
+      'Request validation failed',
+      [
+        {
+          field: 'reviewNote',
+          messages: ['reviewNote must contain a non-whitespace character'],
+        },
+      ],
+    ),
+  )
+  @ApiAuthErrors(`${activityPath()}/reject`, 'VERIFIER or ADMIN')
+  @ApiNotFoundResponse(notFoundExample('/reject'))
   @ApiConflictResponse(
     apiErrorExample(
       'Transition or concurrent update conflict',

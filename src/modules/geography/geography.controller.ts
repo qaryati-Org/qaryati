@@ -19,7 +19,7 @@ import {
   ApiTags,
   ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
-import { apiErrorExample, Role, Roles } from '../auth';
+import { ApiAuthErrors, apiErrorExample, Role, Roles } from '../auth';
 import { VillageResponseDto } from '../village/dto/village-response.dto';
 import { NearbyVillagesQueryDto } from './dto/nearby-villages-query.dto';
 import { NearbyVillagesResponseDto } from './dto/nearby-village-response.dto';
@@ -40,6 +40,7 @@ export class GeographyController {
   @ApiOperation({ summary: 'Geocode a village and save its coordinates' })
   @ApiParam({ name: 'id', type: String, description: 'Village UUID' })
   @ApiOkResponse({ type: VillageResponseDto })
+  @ApiAuthErrors(GEOCODE_PATH, 'EDITOR or ADMIN')
   @ApiBadRequestResponse(
     apiErrorExample(
       'Invalid village ID',

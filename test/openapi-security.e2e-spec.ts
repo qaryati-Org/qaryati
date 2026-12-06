@@ -4,7 +4,13 @@ import { App } from 'supertest/types';
 import { createOpenApiDocument } from '../src/openapi';
 import { createTestApp } from './utils/create-test-app';
 
-type Operation = { security?: Record<string, string[]>[] };
+type Operation = {
+  security?: Record<string, string[]>[];
+  responses: Record<
+    string,
+    { content?: Record<string, { schema?: { example?: unknown } }> }
+  >;
+};
 
 // Swagger UI and API-Dog only send the bearer token to operations that list
 // the security scheme, so every @Roles endpoint must list it.
@@ -87,5 +93,49 @@ describe('OpenAPI security (e2e)', () => {
     ['/api/v1/auth/login', 'post'],
   ])('keeps %s %s public', (path, method) => {
     expect(usesBearer(operation(path, method))).toBe(false);
+  });
+
+  const allOperations = () =>
+    Object.entries(document.paths).flatMap(([path, item]) =>
+      Object.entries(item as Record<string, Operation>).map(([method, op]) => ({
+        name: `${method.toUpperCase()} ${path}`,
+        op,
+      })),
+    );
+
+  // Endpoints that need a token but no particular role, so they never send 403.
+  const TOKEN_ONLY = new Set([
+    'GET /api/v1/auth/me',
+    'POST /api/v1/auth/logout',
+  ]);
+
+  it('documents 401 and 403 on every endpoint that requires a token', () => {
+    const missing = allOperations()
+      .filter(({ op }) => {
+        const security = op.security ?? [];
+        const optional = security.some((s) => Object.keys(s).length === 0);
+        return usesBearer(op) && !optional;
+      })
+      .flatMap(({ name, op }) =>
+        (TOKEN_ONLY.has(name) ? ['401'] : ['401', '403'])
+          .filter((status) => !op.responses[status])
+          .map((status) => `${name} ${status}`),
+      );
+
+    expect(missing).toEqual([]);
+  });
+
+  it('gives every documented error an example body', () => {
+    const missing = allOperations().flatMap(({ name, op }) =>
+      Object.entries(op.responses)
+        .filter(([status]) => !status.startsWith('2'))
+        .filter(
+          ([, response]) =>
+            !response.content?.['application/json']?.schema?.example,
+        )
+        .map(([status]) => `${name} ${status}`),
+    );
+
+    expect(missing).toEqual([]);
   });
 });

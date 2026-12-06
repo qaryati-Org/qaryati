@@ -21,6 +21,9 @@ services:
     environment:
       DB_HOST: db
       DB_PORT: 5432
+      # PORT in .env picks the host port; inside the container the API always
+      # listens on 3000, so the mapping below stays correct.
+      PORT: 3000
     ports:
       - "${PORT:-3000}:3000"
     depends_on:

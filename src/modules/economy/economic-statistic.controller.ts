@@ -29,7 +29,13 @@ import {
 } from '@nestjs/swagger';
 import { Paginated } from '../../common/pagination/paginated';
 import type { AuthenticatedUser } from '../auth';
-import { apiErrorExample, CurrentUser, Role, Roles } from '../auth';
+import {
+  ApiAuthErrors,
+  apiErrorExample,
+  CurrentUser,
+  Role,
+  Roles,
+} from '../auth';
 import { EconomicStatisticQueryDto } from './dto/economic-statistic-query.dto';
 import { EconomicStatisticResponseDto } from './dto/economic-statistic-response.dto';
 import { CreateEconomicStatisticDto } from './dto/create-economic-statistic.dto';
@@ -41,6 +47,20 @@ import { EconomicStatisticService } from './economic-statistic.service';
 const STATISTICS_PATH = '/api/v1/economic-statistics';
 const EXAMPLE_ID = '00000000-0000-4000-8000-000000000001';
 const statisticPath = (id = EXAMPLE_ID) => `${STATISTICS_PATH}/${id}`;
+const invalidIdExample = (suffix = '') =>
+  apiErrorExample(
+    'Invalid statistic ID',
+    `${statisticPath('not-a-uuid')}${suffix}`,
+    'BAD_REQUEST',
+    'Validation failed (uuid is expected)',
+  );
+const notFoundExample = (suffix = '') =>
+  apiErrorExample(
+    'Economic statistic not found',
+    `${statisticPath()}${suffix}`,
+    'NOT_FOUND',
+    `Economic statistic ${EXAMPLE_ID} not found`,
+  );
 
 @ApiTags('economic statistics')
 @Controller('economic-statistics')
@@ -187,6 +207,7 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
+  @ApiAuthErrors(statisticPath(), 'EDITOR or ADMIN')
   @ApiConflictResponse(
     apiErrorExample(
       'Only PENDING statistics can be updated',
@@ -236,6 +257,9 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiNoContentResponse({ description: 'Economic statistic deleted' })
+  @ApiBadRequestResponse(invalidIdExample())
+  @ApiAuthErrors(statisticPath(), 'ADMIN')
+  @ApiNotFoundResponse(notFoundExample())
   @ApiConflictResponse(
     apiErrorExample(
       'VERIFIED statistics cannot be deleted',
@@ -258,6 +282,9 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
+  @ApiBadRequestResponse(invalidIdExample('/verify'))
+  @ApiAuthErrors(`${statisticPath()}/verify`, 'VERIFIER or ADMIN')
+  @ApiNotFoundResponse(notFoundExample('/verify'))
   @ApiConflictResponse(
     apiErrorExample(
       'Transition or concurrent update conflict',
@@ -284,6 +311,22 @@ export class EconomicStatisticController {
     description: 'Economic statistic UUID',
   })
   @ApiOkResponse({ type: EconomicStatisticResponseDto })
+  @ApiBadRequestResponse(
+    apiErrorExample(
+      'Invalid statistic ID or missing rejection note',
+      `${statisticPath()}/reject`,
+      'VALIDATION_ERROR',
+      'Request validation failed',
+      [
+        {
+          field: 'reviewNote',
+          messages: ['reviewNote must contain a non-whitespace character'],
+        },
+      ],
+    ),
+  )
+  @ApiAuthErrors(`${statisticPath()}/reject`, 'VERIFIER or ADMIN')
+  @ApiNotFoundResponse(notFoundExample('/reject'))
   @ApiConflictResponse(
     apiErrorExample(
       'Transition or concurrent update conflict',
